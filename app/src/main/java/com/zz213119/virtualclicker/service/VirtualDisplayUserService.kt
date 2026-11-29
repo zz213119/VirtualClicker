@@ -1114,7 +1114,7 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
                         if (preview == null) bgOnAlt[displayId] = (cap === alt)
                     }
                     var img: android.media.Image? = null
-                    if (latch.await(2000, TimeUnit.MILLISECONDS)) img = cap.acquireLatestImage()
+                    if (latch.await(1000, TimeUnit.MILLISECONDS)) img = cap.acquireLatestImage()
                     if (img == null) img = cap.acquireLatestImage()
                     if (img == null) break
                     if (!planeIsBlank(img) || attempt == 3) { image = img; break }
@@ -1154,8 +1154,13 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
             } finally {
                 runCatching { reader.setOnImageAvailableListener(null, null) }
                 runCatching { alt.setOnImageAvailableListener(null, null) }
-                if (switched && preview != null) {
-                    runCatching { vd.setSurface(preview) }
+                // 恢复到“此刻应该显示的”Surface，而不是取帧开始时保存的那个 preview：
+                // 取帧期间界面可能已经把预览摘掉或换了新的（setVirtualDisplaySurface 不拿 captureLock），
+                // 再写回旧的 preview 就是把虚拟屏接到一个已销毁的 Surface 上，回到前台后预览黑屏/停帧。
+                val desired = attachedSurfaces[displayId]?.takeIf { it.isValid }
+                if (desired != null) {
+                    if (desired !== preview) appendLog("CAPTURE RESTORE", "displayId=$displayId retargeted to the current preview surface")
+                    runCatching { vd.setSurface(desired) }
                         .onFailure { appendLog("CAPTURE RESTORE FAILED", it.stackTraceToString()) }
                 }
             }
