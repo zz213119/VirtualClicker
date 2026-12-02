@@ -197,9 +197,20 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
                 throw IllegalArgumentException("surface is invalid before createVirtualDisplay")
             }
 
-            val vd = displayManager.createVirtualDisplay(
-                name, width, height, dpi, surface, flags
-            )
+            // 微信的支付 / 零钱 / 密码等页面会给窗口加 FLAG_SECURE（禁止截屏）。虚拟屏如果不是“安全显示”，
+            // 系统会把这类窗口渲染成纯黑，表现就是“点一下就黑屏一下”（12-02 反馈；日志里内置屏幕有 FLAG_SECURE，
+            // 而 vc_display_1 没有）。所以先带上 VIRTUAL_DISPLAY_FLAG_SECURE(1<<2) 创建；
+            // 没有 CAPTURE_SECURE_VIDEO_OUTPUT 权限被拒绝时，自动退回不带它的原来方式。
+            val secureFlag = 1 shl 2
+            var secureOk = true
+            val vd = try {
+                displayManager.createVirtualDisplay(name, width, height, dpi, surface, flags or secureFlag)
+            } catch (e: Throwable) {
+                secureOk = false
+                appendLog("CREATE DISPLAY SECURE DENIED", "${e.javaClass.simpleName}: ${e.message?.take(160)}")
+                displayManager.createVirtualDisplay(name, width, height, dpi, surface, flags)
+            }
+            appendLog("CREATE DISPLAY SECURE", "secure=$secureOk")
 
             val displayId = vd.display.displayId
             displays[displayId] = vd
