@@ -1523,14 +1523,14 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
     private val touchDiagCount = java.util.concurrent.atomic.AtomicInteger(0)
     @Volatile private var lastTouchDiagAt = 0L
 
-    private fun scheduleTouchDiag(displayId: Int, x: Float, y: Float) {
+    private fun scheduleTouchDiag(displayId: Int, x: Float, y: Float, devInfo: String) {
         val now = System.currentTimeMillis()
         if (now - lastTouchDiagAt < 1500 || touchDiagCount.get() >= 60) return
         lastTouchDiagAt = now
         val n = touchDiagCount.incrementAndGet()
         Thread({
             runCatching {
-                Thread.sleep(300); touchDiag(displayId, "#$n tap=(${x.toInt()},${y.toInt()}) +300ms")
+                Thread.sleep(300); touchDiag(displayId, "#$n tap=(${x.toInt()},${y.toInt()}) $devInfo +300ms")
                 Thread.sleep(700); touchDiag(displayId, "#$n +1000ms")
             }
         }, "vc-touch-diag").apply { isDaemon = true; start() }
@@ -1571,7 +1571,14 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
         val gfx = if (pkg == null) "" else execTimeout(3000, "dumpsys", "gfxinfo", pkg).second.lineSequence()
             .map { it.trim() }.filter { it.startsWith("Total frames") || it.startsWith("Janky") || it.startsWith("Number Missed") || it.startsWith("Number Slow") || it.startsWith("Number Frame") }
             .take(8).joinToString("\n")
-        appendLog("TOUCH DIAG", "displayId=$displayId $tag top-pkg=$pkg\n[gfx]\n$gfx\n[activity]\n$top\n$acts\n[windows]\n$winLines\n[layers]\n$sfLines")
+        val ev = if (!tag.contains("+1000ms")) "" else {
+            val raw = execTimeout(4000, "logcat", "-b", "main", "-b", "system", "-b", "events", "-d", "-t", "1500").second
+            val keys = listOf("relaunch", "Relaunch", "configuration_changed", "wm_destroy_activity", "wm_create_activity",
+                "wm_restart_activity", "wm_finish_activity", "wm_new_intent", "onConfigurationChanged", "recreate", "Config is")
+            raw.lineSequence().filter { l -> keys.any { l.contains(it) } && (l.contains("tencent") || l.contains("configuration_changed") || l.contains("relaunch", true)) }
+                .toList().takeLast(14).joinToString("\n") { it.trim().take(240) }
+        }
+        appendLog("TOUCH DIAG", "displayId=$displayId $tag top-pkg=$pkg\n[events]\n$ev\n[gfx]\n$gfx\n[activity]\n$top\n$acts\n[windows]\n$winLines\n[layers]\n$sfLines")
     }
 
     /**
@@ -1600,7 +1607,7 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
 
             // 0 = INJECT_INPUT_EVENT_MODE_ASYNC.
             val injected = (inject.invoke(inputManager, event, 0) as? Boolean) ?: true
-            if (event.actionMasked == MotionEvent.ACTION_UP) scheduleTouchDiag(displayId, event.x, event.y)
+            if (event.actionMasked == MotionEvent.ACTION_UP) scheduleTouchDiag(displayId, event.x, event.y, "dev=${event.deviceId} src=0x${Integer.toHexString(event.source)} flags=0x${Integer.toHexString(event.flags)} tool=${event.getToolType(0)}")
             injected
         }.onFailure {
             Log.e(TAG, "injectMotionEvent failed displayId=$displayId action=${event.action}", it)
