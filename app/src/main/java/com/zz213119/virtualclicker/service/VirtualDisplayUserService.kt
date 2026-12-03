@@ -1545,7 +1545,9 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
         val acts = act.lineSequence().map { it.trim() }
             .filter { it.contains(" d$displayId}") && (it.startsWith("* Hist") || it.startsWith("* ActivityRecord")) }
             .take(6).joinToString("\n") { it.take(200) }
-        val pkg = Regex("u0 ([\\w.]+)/").find(top)?.groupValues?.get(1)
+        val pkg = act.lineSequence().map { it.trim() }
+            .firstOrNull { it.startsWith("topResumedActivity=") && it.contains(" d$displayId}") }
+            ?.let { Regex("u0 ([\\w.]+)/").find(it)?.groupValues?.get(1) }
         val win = execTimeout(3000, "dumpsys", "window", "windows").second
         val winLines = if (pkg == null) "" else {
             val ls = win.lines()
@@ -1566,7 +1568,10 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
         }
         val sf = execTimeout(3000, "dumpsys", "SurfaceFlinger", "--list").second
         val sfLines = sf.lineSequence().filter { pkg != null && it.contains(pkg) }.take(10).joinToString("\n") { it.trim().take(200) }
-        appendLog("TOUCH DIAG", "displayId=$displayId $tag top-pkg=$pkg\n[activity]\n$top\n$acts\n[windows]\n$winLines\n[layers]\n$sfLines")
+        val gfx = if (pkg == null) "" else execTimeout(3000, "dumpsys", "gfxinfo", pkg).second.lineSequence()
+            .map { it.trim() }.filter { it.startsWith("Total frames") || it.startsWith("Janky") || it.startsWith("Number Missed") || it.startsWith("Number Slow") || it.startsWith("Number Frame") }
+            .take(8).joinToString("\n")
+        appendLog("TOUCH DIAG", "displayId=$displayId $tag top-pkg=$pkg\n[gfx]\n$gfx\n[activity]\n$top\n$acts\n[windows]\n$winLines\n[layers]\n$sfLines")
     }
 
     /**
