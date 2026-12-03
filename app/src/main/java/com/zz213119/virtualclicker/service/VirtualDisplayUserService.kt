@@ -1518,6 +1518,57 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
         return inputEngine.swipe(displayId, x1, y1, x2, y2, durationMs)
     }
 
+
+    // ---- 点击后黑屏诊断：每次抬手后 300ms / 1000ms 各记一次窗口与图层状态（限频、限总数，在独立线程里跑）----
+    private val touchDiagCount = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile private var lastTouchDiagAt = 0L
+
+    private fun scheduleTouchDiag(displayId: Int, x: Float, y: Float) {
+        val now = System.currentTimeMillis()
+        if (now - lastTouchDiagAt < 1500 || touchDiagCount.get() >= 60) return
+        lastTouchDiagAt = now
+        val n = touchDiagCount.incrementAndGet()
+        Thread({
+            runCatching {
+                Thread.sleep(300); touchDiag(displayId, "#$n tap=(${x.toInt()},${y.toInt()}) +300ms")
+                Thread.sleep(700); touchDiag(displayId, "#$n +1000ms")
+            }
+        }, "vc-touch-diag").apply { isDaemon = true; start() }
+    }
+
+    private fun touchDiag(displayId: Int, tag: String) {
+        val act = execTimeout(3000, "dumpsys", "activity", "activities").second
+        val top = act.lineSequence().map { it.trim() }
+            .filter { it.startsWith("topResumedActivity=") || it.startsWith("ResumedActivity:") || (it.contains("displayId=$displayId") && it.startsWith("* Task{")) }
+            .take(6).joinToString("\n") { it.take(200) }
+        // 当前虚拟屏上所有 Activity 记录的可见性
+        val acts = act.lineSequence().map { it.trim() }
+            .filter { it.contains(" d$displayId}") && (it.startsWith("* Hist") || it.startsWith("* ActivityRecord")) }
+            .take(6).joinToString("\n") { it.take(200) }
+        val pkg = Regex("u0 ([\\w.]+)/").find(top)?.groupValues?.get(1)
+        val win = execTimeout(3000, "dumpsys", "window", "windows").second
+        val winLines = if (pkg == null) "" else {
+            val ls = win.lines()
+            val out = StringBuilder()
+            for ((i, l) in ls.withIndex()) {
+                if (l.contains("Window{") && l.contains(pkg)) {
+                    out.append(l.trim().take(180)).append('\n')
+                    for (k in 1..40) {
+                        val m = ls.getOrNull(i + k)?.trim() ?: break
+                        if (m.startsWith("Window #") || (m.startsWith("Window{") && k > 1)) break
+                        if (m.contains("mViewVisibility") || m.contains("mHasSurface") || m.contains("isReadyForDisplay") ||
+                            m.contains("mAlpha") || m.contains("mDrawState") || m.contains("secure", true) || m.contains("mDisplayId") ||
+                            m.contains("Frames:") || m.contains("mAttrs") || m.contains("isVisible")) out.append("  ").append(m.take(220)).append('\n')
+                    }
+                }
+            }
+            out.toString().take(2500)
+        }
+        val sf = execTimeout(3000, "dumpsys", "SurfaceFlinger", "--list").second
+        val sfLines = sf.lineSequence().filter { pkg != null && it.contains(pkg) }.take(10).joinToString("\n") { it.trim().take(200) }
+        appendLog("TOUCH DIAG", "displayId=$displayId $tag top-pkg=$pkg\n[activity]\n$top\n$acts\n[windows]\n$winLines\n[layers]\n$sfLines")
+    }
+
     /**
      * Inject the actual touch stream into the target display. This avoids
      * spawning the shell input process for every gesture and preserves MOVE
@@ -1543,7 +1594,9 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
             )
 
             // 0 = INJECT_INPUT_EVENT_MODE_ASYNC.
-            (inject.invoke(inputManager, event, 0) as? Boolean) ?: true
+            val injected = (inject.invoke(inputManager, event, 0) as? Boolean) ?: true
+            if (event.actionMasked == MotionEvent.ACTION_UP) scheduleTouchDiag(displayId, event.x, event.y)
+            injected
         }.onFailure {
             Log.e(TAG, "injectMotionEvent failed displayId=$displayId action=${event.action}", it)
             LogWriter.write(
