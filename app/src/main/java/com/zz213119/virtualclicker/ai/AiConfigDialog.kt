@@ -113,6 +113,11 @@ object AiConfigDialog {
             isChecked = AiConfig.notifyDone(context)
             textSize = 13f
         }
+        val unattended = CheckBox(context).apply {
+            text = "无人值守模式：我不在场时 AI 不许中途提问；它一提问就自动替我回复“自己决定并继续”（最多 5 次），不会因此中断任务"
+            isChecked = AiConfig.unattended(context)
+            textSize = 13f
+        }
         val note = TextView(context).apply {
             text = "说明：只作用于虚拟屏里的内容，不读也不碰手机本体屏幕；是否允许 AI 点击/滑动由设置页的另一个开关决定（默认只读）；密钥加密保存在本机；" +
                 "提问时，识别出的文字（和可选的截图）会发送到你填写的服务商。接口地址需为 https。"
@@ -131,6 +136,7 @@ object AiConfigDialog {
         box.addView(label("模型上下文窗口（token，按你用的模型填；0 = 不自动压缩）")); box.addView(ctxWindow)
         box.addView(label("自动压缩的触发比例（%，默认 75）")); box.addView(compressPct)
         box.addView(notify)
+        box.addView(unattended)
         box.addView(note)
 
         val scroll = ScrollView(context).apply {
@@ -148,7 +154,8 @@ object AiConfigDialog {
                     maxRounds.text.toString().toIntOrNull() ?: AiConfig.maxRounds(context),
                     ctxWindow.text.toString().toIntOrNull() ?: AiConfig.ctxWindow(context),
                     compressPct.text.toString().toIntOrNull() ?: AiConfig.compressPct(context),
-                    notify.isChecked
+                    notify.isChecked,
+                    unattended.isChecked
                 )
                 if (key.text.isNotBlank()) AiConfig.setApiKey(context, key.text.toString())
                 Toast.makeText(context, if (AiConfig.isReady(context)) "已保存" else "已保存，但地址/密钥/模型还没填全", Toast.LENGTH_SHORT).show()

@@ -64,6 +64,7 @@ class AiSession(context: Context) {
     private var modelMs = 0L
     private var toolMs = 0L
     private var selfChecked = false
+    private var unattendedNudges = 0
     /** 模型不支持“推理/思考”这类额外参数时记一下，之后不再带（避免每次多失败一次）。 */
     private var extrasUnsupportedFor = ""
 
@@ -156,6 +157,7 @@ class AiSession(context: Context) {
         val askStart = System.currentTimeMillis()
         toolUsed = false
         selfChecked = false
+        unattendedNudges = 0
         val format = AiConfig.format(ctx)
         val base = AiConfig.baseUrl(ctx).trim().trimEnd('/')
         val model = AiConfig.model(ctx).trim()
@@ -187,7 +189,8 @@ class AiSession(context: Context) {
                 AiConfig.MODE_FAST -> "\n\n" + HINT_FAST
                 AiConfig.MODE_ACCURATE -> "\n\n" + HINT_ACCURATE
                 else -> ""
-            }
+            } +
+            (if (AiConfig.unattended(ctx)) "\n\n" + HINT_UNATTENDED else "")
         // 之前确认过这个模型不收图片：不再发截图，改为自动附上屏幕文字（OCR）
         val noVision = AiConfig.sendScreenshot(ctx) && AiConfig.noVision(ctx, base, model)
         val shot = if (AiConfig.sendScreenshot(ctx) && displayId >= 0 && !noVision) screenshotBase64(displayId) else null
@@ -295,6 +298,10 @@ class AiSession(context: Context) {
             history.put(msg)
             val calls = msg.optJSONArray("tool_calls")
             if (calls == null || calls.length() == 0) {
+                if (unattendedNudge(msg.optString("content"))) {
+                    history.put(JSONObject().put("role", "user").put("content", UNATTENDED_REPLY))
+                    continue
+                }
                 if (needSelfCheck()) {
                     history.put(JSONObject().put("role", "user").put("content", SELF_CHECK))
                     status("自检中…")
@@ -380,6 +387,10 @@ class AiSession(context: Context) {
                 }
             }
             if (results.length() == 0) {
+                if (unattendedNudge(text.toString())) {
+                    history.put(JSONObject().put("role", "user").put("content", UNATTENDED_REPLY))
+                    continue
+                }
                 if (needSelfCheck()) {
                     history.put(JSONObject().put("role", "user").put("content", SELF_CHECK))
                     status("自检中…")
@@ -393,6 +404,25 @@ class AiSession(context: Context) {
     }
 
     /** 高准确度模式：用过工具（读过屏幕）的回答，给出前再让模型自检一遍，只做一次。 */
+    /**
+     * 无人值守模式：AI 没调用工具、回复像是在向用户提问/请求确认时，返回 true，调用方会自动替用户回复让它继续。
+     * 每次提问最多 5 次，超过就放行（让它正常结束，免得无限循环）。
+     */
+    private fun unattendedNudge(text: String): Boolean {
+        if (!AiConfig.unattended(ctx) || unattendedNudges >= 5) return false
+        val tail = text.trim().takeLast(160)
+        if (tail.isEmpty()) return false
+        val asking = tail.endsWith("？") || tail.endsWith("?") || tail.contains("？") || tail.contains("?") ||
+            listOf("请问", "是否需要", "需要我", "要不要", "请确认", "请告诉我", "你希望", "您希望", "可以吗", "好吗", "请选择", "请回复", "等待你的", "等你的")
+                .any { tail.contains(it) }
+        if (!asking) return false
+        unattendedNudges++
+        LogWriter.write("AI", "unattended: model asked user, auto-reply ($unattendedNudges/5): ${tail.take(80)}")
+        status("无人值守：AI 提问了，已自动回复让它继续 ($unattendedNudges/5)…")
+        emit("（无人值守：AI 向你提问，已自动回复让它自己决定并继续 ($unattendedNudges/5)）\n")
+        return true
+    }
+
     private fun needSelfCheck(): Boolean {
         if (AiConfig.mode(ctx) != AiConfig.MODE_ACCURATE || selfChecked || !toolUsed) return false
         selfChecked = true
@@ -1081,6 +1111,14 @@ class AiSession(context: Context) {
         private const val HINT_ACCURATE =
             "【高准确度模式】准确比速度重要：操作前先读屏确认当前界面；每一步操作后必须再读屏确认结果；回答问题前先读完整道题和所有选项，逐项分析，不要凭印象；" +
                 "小字、数字、细节用 read_region_text 放大读取；给出答案前自己再核对一遍，发现矛盾就重新读屏。"
+        private const val HINT_UNATTENDED =
+            "【无人值守】用户现在不在场，不会回答任何问题，也看不到中间过程。因此：1) 不要向用户提问、请求确认或征求意见；2) 遇到不确定的地方自己判断，" +
+                "拿不准就选最保守、可逆、不会造成损失的做法，然后继续；3) 点错了或卡住了自己想办法纠正（返回、重试、换个方式）；" +
+                "4) 只有任务已完成，或确实无法继续（例如需要付款、登录授权等不可逆操作）时才结束，并在最后一次回复里简要说明做了什么、卡在哪；" +
+                "5) 不要在任务还没做完时就结束回复。"
+        private const val UNATTENDED_REPLY =
+            "用户不在场，无法回答你的问题。请不要再提问或等待确认：按你认为最合理的方式自己决定（拿不准就选最保守、可逆的做法），直接继续完成任务。" +
+                "只有任务已完成，或确实无法继续时才结束，并简要说明原因。"
         private const val SELF_CHECK =
             "请检查你上面的回答：对照屏幕上读到的内容逐项核对，是否有错误或遗漏？如果有，请更正（需要的话可以重新读屏）；如果没有，请原样给出最终答案。只输出最终答案。"
         private const val TOOL_READ_DESC =

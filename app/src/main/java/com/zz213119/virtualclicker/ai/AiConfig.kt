@@ -40,6 +40,8 @@ object AiConfig {
     fun compressPct(c: Context): Int = sp(c).getInt("compress_pct", 75).coerceIn(10, 95)
     /** AI 任务结束/中断时是否发通知（默认开）。 */
     fun notifyDone(c: Context): Boolean = sp(c).getBoolean("notify_done", true)
+    /** 无人值守模式：用户不在场，AI 不许中途提问，提问时自动替用户回复“自己决定并继续”。 */
+    fun unattended(c: Context): Boolean = sp(c).getBoolean("unattended", false)
 
     private fun nvKey(base: String, model: String) = base.trim().trimEnd('/') + "|" + model.trim()
     /** 这个“地址+模型”之前被确认过不支持图片输入。 */
@@ -55,7 +57,8 @@ object AiConfig {
         c: Context, format: String, baseUrl: String, model: String,
         systemPrompt: String, sendScreenshot: Boolean,
         maxActions: Int = maxActions(c), maxRounds: Int = maxRounds(c),
-        ctxWindow: Int = ctxWindow(c), compressPct: Int = compressPct(c), notifyDone: Boolean = notifyDone(c)
+        ctxWindow: Int = ctxWindow(c), compressPct: Int = compressPct(c), notifyDone: Boolean = notifyDone(c),
+        unattended: Boolean = unattended(c)
     ) {
         sp(c).edit()
             .remove("no_vision")   // 重新保存配置时清掉“不支持识图”的记录，下次带图时重新试探
@@ -69,6 +72,7 @@ object AiConfig {
             .putInt("ctx_window", ctxWindow.coerceIn(0, 10_000_000))
             .putInt("compress_pct", compressPct.coerceIn(10, 95))
             .putBoolean("notify_done", notifyDone)
+            .putBoolean("unattended", unattended)
             .apply()
     }
 
