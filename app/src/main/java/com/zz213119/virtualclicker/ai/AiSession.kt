@@ -188,11 +188,14 @@ class AiSession(context: Context) {
                 AiConfig.MODE_ACCURATE -> "\n\n" + HINT_ACCURATE
                 else -> ""
             }
-        val shot = if (AiConfig.sendScreenshot(ctx) && displayId >= 0) screenshotBase64(displayId) else null
+        // 之前确认过这个模型不收图片：不再发截图，改为自动附上屏幕文字（OCR）
+        val noVision = AiConfig.sendScreenshot(ctx) && AiConfig.noVision(ctx, base, model)
+        val shot = if (AiConfig.sendScreenshot(ctx) && displayId >= 0 && !noVision) screenshotBase64(displayId) else null
+        var visionNote: String? = if (noVision && displayId >= 0) "(不支持识图：$model，已自动改用屏幕文字识别) " else null
         LogWriter.write("AI", "ask format=$format model=$model mode=$mode displayId=$displayId control=$control screenshot=${shot != null} chars=${userText.length} chat=$chatId")
 
         // 快速模式：提问时就把当前屏幕文字一起发给模型，它一开始就“看得见”，不用先花一次请求去读屏
-        val sendText = if (AiConfig.mode(ctx) == AiConfig.MODE_FAST && displayId >= 0) {
+        val sendText = if ((AiConfig.mode(ctx) == AiConfig.MODE_FAST || visionNote != null) && displayId >= 0) {
             status("读取屏幕…")
             val t0 = System.currentTimeMillis()
             val txt = readScreen(displayId)
@@ -200,16 +203,43 @@ class AiSession(context: Context) {
             toolUsed = true
             "$userText\n\n【发送时的屏幕文字（系统自动附上，之后画面可能已变化）】\n$txt"
         } else userText
-        val result = try {
-            if (format == AiConfig.FORMAT_ANTHROPIC) askAnthropic(base, model, key, sys, sendText, shot, displayId)
-            else askOpenAi(base, model, key, sys, sendText, shot, displayId)
-        } catch (e: Throwable) {
+        fun call(sh: String?, tx: String): Result =
+            if (format == AiConfig.FORMAT_ANTHROPIC) askAnthropic(base, model, key, sys, tx, sh, displayId)
+            else askOpenAi(base, model, key, sys, tx, sh, displayId)
+        fun errResult(e: Throwable): Result {
             LogWriter.write("AI", "error ${e.javaClass.simpleName}: ${e.message?.take(300)}")
-            Result("出错：${e.message ?: e.javaClass.simpleName}", Outcome.ERROR)
+            return Result("出错：${e.message ?: e.javaClass.simpleName}", Outcome.ERROR)
+        }
+        val histLenBefore = history.length()
+        val result = try {
+            call(shot, sendText)
+        } catch (e: Throwable) {
+            val m = e.message ?: ""
+            // 带截图时被接口以 400/415/422 拒绝：多数是纯文字模型。撤销这次请求，不带图、改附屏幕文字再试一次；
+            // 重试成功才记下“这个模型不支持识图”，以后直接走文字识别。
+            if (shot != null && history.length() <= histLenBefore + 1 && (m.startsWith("HTTP 400") || m.startsWith("HTTP 415") || m.startsWith("HTTP 422"))) {
+                LogWriter.write("AI", "image rejected (${m.take(160)}), retry text-only with OCR")
+                while (history.length() > histLenBefore) history.remove(history.length() - 1)
+                status("不支持识图，改用文字识别…")
+                val ocr = if (sendText.contains("【发送时的屏幕文字")) sendText else {
+                    val t0 = System.currentTimeMillis()
+                    val txt = readScreen(displayId)
+                    toolMs += System.currentTimeMillis() - t0
+                    toolUsed = true
+                    "$userText\n\n【发送时的屏幕文字（系统自动附上，之后画面可能已变化）】\n$txt"
+                }
+                try {
+                    val r = call(null, ocr)
+                    AiConfig.markNoVision(ctx, base, model)
+                    visionNote = "(不支持识图：$model，已自动改用屏幕文字识别) "
+                    LogWriter.write("AI", "no-vision marked for $model")
+                    r
+                } catch (e2: Throwable) { errResult(e2) }
+            } else errResult(e)
         }
         stripImages()
         LogWriter.write("AI", "timing mode=${AiConfig.mode(ctx)} total=${System.currentTimeMillis() - askStart}ms model=${modelMs}ms tools=${toolMs}ms outcome=${result.outcome}")
-        emit("AI：${result.text}\n\n")
+        emit("AI：${visionNote ?: ""}${result.text}\n\n")
         saveNow()
         status("")
         result

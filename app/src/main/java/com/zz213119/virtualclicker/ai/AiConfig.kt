@@ -41,6 +41,16 @@ object AiConfig {
     /** AI 任务结束/中断时是否发通知（默认开）。 */
     fun notifyDone(c: Context): Boolean = sp(c).getBoolean("notify_done", true)
 
+    private fun nvKey(base: String, model: String) = base.trim().trimEnd('/') + "|" + model.trim()
+    /** 这个“地址+模型”之前被确认过不支持图片输入。 */
+    fun noVision(c: Context, base: String, model: String): Boolean =
+        sp(c).getStringSet("no_vision", emptySet())?.contains(nvKey(base, model)) == true
+    fun markNoVision(c: Context, base: String, model: String) {
+        val set = HashSet(sp(c).getStringSet("no_vision", emptySet()) ?: emptySet())
+        set.add(nvKey(base, model))
+        sp(c).edit().putStringSet("no_vision", set).apply()
+    }
+
     fun save(
         c: Context, format: String, baseUrl: String, model: String,
         systemPrompt: String, sendScreenshot: Boolean,
@@ -48,6 +58,7 @@ object AiConfig {
         ctxWindow: Int = ctxWindow(c), compressPct: Int = compressPct(c), notifyDone: Boolean = notifyDone(c)
     ) {
         sp(c).edit()
+            .remove("no_vision")   // 重新保存配置时清掉“不支持识图”的记录，下次带图时重新试探
             .putString("format", format)
             .putString("base_url", baseUrl.trim())
             .putString("model", model.trim())
