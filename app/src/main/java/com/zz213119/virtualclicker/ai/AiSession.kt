@@ -1026,11 +1026,27 @@ class AiSession(context: Context) {
 
     // ---------------- HTTP ----------------
     private fun post(url: String, headers: Map<String, String>, body: JSONObject, readTimeoutMs: Int = 120_000): JSONObject {
-        val t0 = System.currentTimeMillis()
-        try {
-            return postInner(url, headers, body, readTimeoutMs)
-        } finally {
-            modelMs += System.currentTimeMillis() - t0
+        // 请求出错自动重试最多 5 次，每次间隔 2 秒，界面状态显示 (n/5)。
+        // 不重试：400/415/422（请求本身有问题，重试没用，且由调用方的“降级/改文字识别”逻辑处理）；摘要请求（readTimeout 非默认值，自带兜底）。
+        val canRetry = readTimeoutMs == 120_000
+        var attempt = 0
+        while (true) {
+            val t0 = System.currentTimeMillis()
+            try {
+                return postInner(url, headers, body, readTimeoutMs)
+            } catch (e: IOException) {
+                val m = e.message ?: ""
+                val noRetry = m.startsWith("HTTP 400") || m.startsWith("HTTP 415") || m.startsWith("HTTP 422") ||
+                    (m.startsWith("HTTP 4") && !m.startsWith("HTTP 408") && !m.startsWith("HTTP 429"))
+                if (!canRetry || noRetry || attempt >= 5 || stopFlag) throw e
+                attempt++
+                LogWriter.write("AI", "request failed, retry ($attempt/5): ${m.take(160)}")
+                status("请求出错，重试 ($attempt/5)…")
+                Thread.sleep(2000)
+                if (stopFlag) throw e
+            } finally {
+                modelMs += System.currentTimeMillis() - t0
+            }
         }
     }
 
