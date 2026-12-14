@@ -1574,11 +1574,27 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
         val ev = if (!tag.contains("+1000ms")) "" else {
             val raw = execTimeout(4000, "logcat", "-b", "main", "-b", "system", "-b", "events", "-d", "-t", "1500").second
             val keys = listOf("relaunch", "Relaunch", "configuration_changed", "wm_destroy_activity", "wm_create_activity",
-                "wm_restart_activity", "wm_finish_activity", "wm_new_intent", "onConfigurationChanged", "recreate", "Config is")
-            raw.lineSequence().filter { l -> keys.any { l.contains(it) } && (l.contains("tencent") || l.contains("configuration_changed") || l.contains("relaunch", true)) }
-                .toList().takeLast(14).joinToString("\n") { it.trim().take(240) }
+                "wm_restart_activity", "wm_finish_activity", "wm_new_intent", "onConfigurationChanged", "recreate", "Config is",
+                "Checking to restart", "changed=0x", "Relaunching", "Updating configuration", "Ensuring correct configuration")
+            raw.lineSequence().filter { l -> keys.any { l.contains(it) } && (l.contains("tencent") || l.contains("configuration_changed") || l.contains("relaunch", true) || l.contains("Checking to restart")) }
+                .toList().takeLast(24).joinToString("\n") { it.trim().take(320) }
         }
-        appendLog("TOUCH DIAG", "displayId=$displayId $tag top-pkg=$pkg\n[events]\n$ev\n[gfx]\n$gfx\n[activity]\n$top\n$acts\n[windows]\n$winLines\n[layers]\n$sfLines")
+        val dispInfo = if (!tag.contains("+300ms")) "" else {
+            val raw = execTimeout(3000, "dumpsys", "window", "displays").second
+            val ls = raw.lines()
+            val start = ls.indexOfFirst { it.contains("mDisplayId=$displayId") }
+            if (start < 0) "" else {
+                val out = StringBuilder()
+                for (k in start until minOf(ls.size, start + 140)) {
+                    val m = ls[k].trim()
+                    if (k > start && m.startsWith("Display: mDisplayId=")) break
+                    if (m.contains("otation", false) || m.contains("rientation") || m.contains("FixedRotation") ||
+                        m.contains("mBaseDisplayInfo") || m.contains("cur=") || m.contains("mCurrentFocus") || m.contains("Config")) out.append(m.take(260)).append('\n')
+                }
+                out.toString().take(2200)
+            }
+        }
+        appendLog("TOUCH DIAG", "displayId=$displayId $tag top-pkg=$pkg\n[display]\n$dispInfo\n[events]\n$ev\n[gfx]\n$gfx\n[activity]\n$top\n$acts\n[windows]\n$winLines\n[layers]\n$sfLines")
     }
 
     /**
