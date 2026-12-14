@@ -1530,10 +1530,31 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
         val n = touchDiagCount.incrementAndGet()
         Thread({
             runCatching {
+                touchConfigOnly(displayId, "#$n +0ms")
                 Thread.sleep(300); touchDiag(displayId, "#$n tap=(${x.toInt()},${y.toInt()}) $devInfo +300ms")
                 Thread.sleep(700); touchDiag(displayId, "#$n +1000ms")
             }
         }, "vc-touch-diag").apply { isDaemon = true; start() }
+    }
+
+    /** 目标应用在该虚拟屏上的 ActivityRecord 的各项配置（用来对比点击前后是哪一项变了）。 */
+    private fun activityConfigLines(act: String, displayId: Int): String {
+        val ls = act.lines()
+        val idx = ls.indexOfFirst { it.contains("ActivityRecord{") && it.contains(" d$displayId}") && !it.contains("Task{") }
+        if (idx < 0) return "(no ActivityRecord on d$displayId)"
+        val out = StringBuilder(ls[idx].trim().take(160)).append('\n')
+        for (k in idx + 1 until minOf(ls.size, idx + 120)) {
+            val m = ls[k].trim()
+            if (m.startsWith("* ActivityRecord{") || m.startsWith("* Hist #")) break
+            if (m.contains("onfiguration") || m.contains("onfig=") || m.contains("mOrientation") || m.contains("mLastReported") || m.contains("requestedOrientation") ||
+                m.contains("screenOrientation") || m.contains("rotation", true)) out.append(m.take(420)).append('\n')
+        }
+        return out.toString().take(2600)
+    }
+
+    private fun touchConfigOnly(displayId: Int, tag: String) {
+        val act = execTimeout(3000, "dumpsys", "activity", "activities").second
+        appendLog("TOUCH DIAG", "displayId=$displayId $tag [config-only]\n" + activityConfigLines(act, displayId))
     }
 
     private fun touchDiag(displayId: Int, tag: String) {
@@ -1572,12 +1593,15 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
             .map { it.trim() }.filter { it.startsWith("Total frames") || it.startsWith("Janky") || it.startsWith("Number Missed") || it.startsWith("Number Slow") || it.startsWith("Number Frame") }
             .take(8).joinToString("\n")
         val ev = if (!tag.contains("+1000ms")) "" else {
-            val raw = execTimeout(4000, "logcat", "-b", "main", "-b", "system", "-b", "events", "-d", "-t", "1500").second
+            val raw = execTimeout(5000, "logcat", "-b", "main", "-b", "system", "-b", "events", "-d", "-t", "9000").second
             val keys = listOf("relaunch", "Relaunch", "configuration_changed", "wm_destroy_activity", "wm_create_activity",
                 "wm_restart_activity", "wm_finish_activity", "wm_new_intent", "onConfigurationChanged", "recreate", "Config is",
                 "Checking to restart", "changed=0x", "Relaunching", "Updating configuration", "Ensuring correct configuration")
-            raw.lineSequence().filter { l -> keys.any { l.contains(it) } && (l.contains("tencent") || l.contains("configuration_changed") || l.contains("relaunch", true) || l.contains("Checking to restart")) }
-                .toList().takeLast(24).joinToString("\n") { it.trim().take(320) }
+            val all = raw.lines()
+            val ri = all.indexOfLast { it.contains("Config is relaunching") }
+            val ctx = if (ri < 0) "" else "[before relaunch]\n" + all.subList(maxOf(0, ri - 25), ri + 1).joinToString("\n") { it.trim().take(260) } + "\n"
+            ctx + all.filter { l -> keys.any { l.contains(it) } && (l.contains("tencent") || l.contains("configuration_changed") || l.contains("relaunch", true) || l.contains("Checking to restart")) && !l.contains("Instrumentation") }
+                .takeLast(12).joinToString("\n") { it.trim().take(320) }
         }
         val dispInfo = if (!tag.contains("+300ms")) "" else {
             val raw = execTimeout(3000, "dumpsys", "window", "displays").second
@@ -1594,7 +1618,8 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
                 out.toString().take(2200)
             }
         }
-        appendLog("TOUCH DIAG", "displayId=$displayId $tag top-pkg=$pkg\n[display]\n$dispInfo\n[events]\n$ev\n[gfx]\n$gfx\n[activity]\n$top\n$acts\n[windows]\n$winLines\n[layers]\n$sfLines")
+        val cfg = activityConfigLines(act, displayId)
+        appendLog("TOUCH DIAG", "displayId=$displayId $tag top-pkg=$pkg\n[activity-config]\n$cfg\n[display]\n$dispInfo\n[events]\n$ev\n[gfx]\n$gfx\n[activity]\n$top\n$acts\n[windows]\n$winLines\n[layers]\n$sfLines")
     }
 
     /**
