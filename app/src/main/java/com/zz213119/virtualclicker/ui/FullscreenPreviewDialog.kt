@@ -64,7 +64,7 @@ class FullscreenPreviewDialog(
         // remains in its original portrait orientation after the window closes.
         window?.attributes = window?.attributes?.apply {
             screenOrientation = if (displayWidth >= displayHeight) {
-                ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             } else {
                 ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
@@ -400,6 +400,7 @@ class FullscreenPreviewDialog(
         }
         coordinateMarkers.clear()
         nextMarkerNumber = 1
+        forceHostLandscapeIfNeeded()
         super.show()
         window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.BLACK))
@@ -415,7 +416,32 @@ class FullscreenPreviewDialog(
             com.zz213119.virtualclicker.core.RouteRecorder.stopAndSave(context)
         }
         super.dismiss()
+        restoreHostOrientation()
         onClosed()
+    }
+
+    // Dialog 窗口自己请求的横屏在“竖屏锁定”开着时系统不一定听（需要用户手动关锁再转屏），
+    // 所以虚拟屏是横屏时，直接让宿主 Activity 请求固定横屏（SENSOR_LANDSCAPE 不受竖屏锁定影响），关闭时再还原。
+    private var hostOrientationBefore: Int? = null
+
+    private fun forceHostLandscapeIfNeeded() {
+        if (displayWidth < displayHeight || hostOrientationBefore != null) return
+        val host = activity as? android.app.Activity ?: return
+        // 宿主没有声明自己处理方向变化的话，转屏会重建它，这里就不动，只靠窗口自己的请求
+        val handles = runCatching {
+            val info = host.packageManager.getActivityInfo(host.componentName, 0)
+            val need = ActivityInfo.CONFIG_ORIENTATION or ActivityInfo.CONFIG_SCREEN_SIZE
+            (info.configChanges and need) == need
+        }.getOrDefault(false)
+        if (!handles) return
+        hostOrientationBefore = host.requestedOrientation
+        host.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+
+    private fun restoreHostOrientation() {
+        val before = hostOrientationBefore ?: return
+        hostOrientationBefore = null
+        (activity as? android.app.Activity)?.requestedOrientation = before
     }
 
     private class AspectRatioFrameLayout(
