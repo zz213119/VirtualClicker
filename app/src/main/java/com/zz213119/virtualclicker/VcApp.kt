@@ -126,6 +126,7 @@ class VcApp : Application() {
         val framePending = AtomicBoolean(false)
         Thread({
             var inHang = false
+            var recoveryDone = false
             var dumped = 0
             var hangFrom = 0L
             val samples = ArrayDeque<Triple<Long, Long, Long>>()   // 时间, 主线程CPU ns, 主线程等CPU ns
@@ -167,12 +168,30 @@ class VcApp : Application() {
                             val sched = if (old != null && cur != null)
                                 "mainCpu=${(cur[0] - old.second) / 1_000_000}ms mainRunqWait=${(cur[1] - old.third) / 1_000_000}ms over ${now - old.first}ms" else "sched=?"
                             val probe = binderProbeMs()
-                            LogWriter.write("UI HANG", "$kind msgLag=${msgLag}ms frameLag=${frameLag}ms (dump #$dumped)\n$sched binderProbe=${probe}ms\n${sysInfo()}\n${dumpThreads()}")
+                            val threads = dumpThreads()
+                            LogWriter.write("UI HANG", "$kind msgLag=${msgLag}ms frameLag=${frameLag}ms (dump #$dumped)\n$sched binderProbe=${probe}ms\n${sysInfo()}\n$threads")
+                            // 前台、主线程卡在“等渲染线程”超过约 1.2 秒：自动把虚拟屏从预览上摘下来解卡（每次卡顿只做一次）
+                            if (fg && dumped >= 2 && !recoveryDone &&
+                                threads.substringAfter("== main ==", "").take(700).contains("nSyncAndDrawFrame")) {
+                                recoveryDone = true
+                                Thread({
+                                    val ok = com.zz213119.virtualclicker.core.VirtualDisplayManager.recoveryDetach()
+                                    LogWriter.write("UI HANG RECOVERY", "detach virtual display from preview ok=$ok")
+                                }, "vc-hang-recovery").start()
+                            }
                         }
                     }
                 } else if (inHang) {
                     inHang = false
                     LogWriter.write("UI HANG", "recovered after about ${SystemClock.uptimeMillis() - hangFrom}ms ${sysInfo()}")
+                    if (recoveryDone) {
+                        recoveryDone = false
+                        Thread({
+                            try { Thread.sleep(400) } catch (_: InterruptedException) {}
+                            val ok = com.zz213119.virtualclicker.core.VirtualDisplayManager.recoveryReattach()
+                            LogWriter.write("UI HANG RECOVERY", "reattach preview ok=$ok")
+                        }, "vc-hang-recovery").start()
+                    }
                 }
             }
         }, "vc-hang-watchdog").apply { isDaemon = true; start() }

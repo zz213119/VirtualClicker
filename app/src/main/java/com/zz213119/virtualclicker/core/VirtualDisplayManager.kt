@@ -284,12 +284,34 @@ object VirtualDisplayManager {
      * display. Passing null intentionally leaves the display alive but with
      * no preview surface.
      */
-    fun setDisplaySurface(displayId: Int, surface: android.view.Surface?): Boolean =
-        runCatching {
+    @Volatile private var lastPreviewSurface: android.view.Surface? = null
+
+    fun setDisplaySurface(displayId: Int, surface: android.view.Surface?): Boolean {
+        lastPreviewSurface = surface
+        return runCatching {
             service?.setVirtualDisplaySurface(displayId, surface) ?: false
         }
             .onFailure { Log.e(TAG, "setDisplaySurface failed", it) }
             .getOrDefault(false)
+    }
+
+    /**
+     * 界面卡死自救（由卡顿监视线程调用，不能在主线程跑）：前台时主线程卡在 nSyncAndDrawFrame（等渲染线程），
+     * 日志里 8 秒的卡死是在“虚拟屏被从预览 Surface 摘到后台接收器”那一刻解开的。
+     * 所以卡住时先把虚拟屏临时摘下来（接到后台接收器），界面恢复后再接回预览。
+     */
+    fun recoveryDetach(): Boolean {
+        val id = activeDisplayId
+        if (id < 0) return false
+        return runCatching { service?.setVirtualDisplaySurface(id, null) ?: false }.getOrDefault(false)
+    }
+
+    fun recoveryReattach(): Boolean {
+        val id = activeDisplayId
+        val surf = lastPreviewSurface
+        if (id < 0 || surf == null || !surf.isValid) return false
+        return runCatching { service?.setVirtualDisplaySurface(id, surf) ?: false }.getOrDefault(false)
+    }
 
     fun launch(packageName: String, displayId: Int): Boolean =
         runCatching { service?.launchApp(packageName, displayId) ?: false }
