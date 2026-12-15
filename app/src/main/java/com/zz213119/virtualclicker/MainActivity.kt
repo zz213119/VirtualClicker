@@ -45,7 +45,8 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_DISPLAY_HEIGHT = "state_display_height"
         private const val STATE_DISPLAY_DPI = "state_display_dpi"
         private const val STATE_DISPLAY_LANDSCAPE = "state_display_landscape"
-        private const val STATE_GAME_MODE = "state_game_mode"
+        private const val STATE_FORCE_ORIENTATION = "state_force_orientation"
+        private const val PREF_FORCE_ORIENTATION = "force_orientation"
         private const val STATE_RESOLUTION_POSITION = "state_resolution_position"
         // Let the target Activity create its window before switching the
         // VirtualDisplay output from the internal sink to the preview Surface.
@@ -120,7 +121,9 @@ class MainActivity : AppCompatActivity() {
     private var displayHeight = 1920
     private var displayDpi = 320
     private var displayLandscape = false
-    private var gameMode = false
+    // 0 = 跟随目标应用自动识别；1 = 强制横屏；2 = 强制竖屏（虚拟屏的方向，持久保存）
+    private var forceOrientation = 0
+    private lateinit var displayModePortraitButton: Button
     private var detectedTargetLandscape: Boolean? = null
 
     private val binderListener = Shizuku.OnBinderReceivedListener {
@@ -164,7 +167,7 @@ class MainActivity : AppCompatActivity() {
             displayHeight = state.getInt(STATE_DISPLAY_HEIGHT, displayHeight)
             displayDpi = state.getInt(STATE_DISPLAY_DPI, displayDpi)
             displayLandscape = state.getBoolean(STATE_DISPLAY_LANDSCAPE, displayLandscape)
-            gameMode = state.getBoolean(STATE_GAME_MODE, gameMode)
+            forceOrientation = state.getInt(STATE_FORCE_ORIENTATION, forceOrientation)
         }
 
         setContentView(R.layout.activity_main)
@@ -195,6 +198,11 @@ class MainActivity : AppCompatActivity() {
         previewContainer = findViewById(R.id.previewContainer)
         resolutionInfo = findViewById(R.id.resolutionInfo)
         displayModeButton = findViewById(R.id.displayModeButton)
+        displayModePortraitButton = findViewById(R.id.displayModePortraitButton)
+        if (savedInstanceState == null || !savedInstanceState.containsKey(STATE_FORCE_ORIENTATION)) {
+            forceOrientation = preferences.getInt(PREF_FORCE_ORIENTATION, 0)
+            if (forceOrientation == 1) displayLandscape = true else if (forceOrientation == 2) displayLandscape = false
+        }
         fullscreenCloseButton = findViewById(R.id.fullscreenCloseButton)
 
         selectedPackageName =
@@ -208,7 +216,8 @@ class MainActivity : AppCompatActivity() {
             appList.text = "已选择：" + (restoredLabel ?: selectedPackageName) + "\n" + selectedPackageName
         }
         fullscreenCloseButton.visibility = View.GONE
-        displayModeButton.setOnClickListener { toggleGameMode() }
+        displayModeButton.setOnClickListener { setForceOrientation(if (forceOrientation == 1) 0 else 1) }
+        displayModePortraitButton.setOnClickListener { setForceOrientation(if (forceOrientation == 2) 0 else 2) }
         fullscreenCloseButton.setOnClickListener {
             manualControlEnabled = false
             manualTouchActive = false
@@ -637,18 +646,21 @@ class MainActivity : AppCompatActivity() {
         updateResolutionInfo()
     }
 
-    private fun toggleGameMode() {
-        gameMode = !gameMode
+    private fun forceLabel(): String = when (forceOrientation) {
+        1 -> "强制横屏"
+        2 -> "强制竖屏"
+        else -> "自动方向"
+    }
 
-        if (gameMode) {
-            // 4:3 changes only the Virtual Display geometry. The controller
-            // Activity stays in its current orientation.
-            displayLandscape = true
-        } else {
-            // Leaving 4:3 restores the target app's natural display geometry.
-            detectedTargetLandscape?.let { landscape ->
-                displayLandscape = landscape
-            }
+    private fun setForceOrientation(mode: Int) {
+        forceOrientation = mode
+        preferences.edit().putInt(PREF_FORCE_ORIENTATION, mode).apply()
+
+        when (mode) {
+            1 -> displayLandscape = true
+            2 -> displayLandscape = false
+            // 取消强制：恢复成目标应用自己的方向（还没识别过就保持现状）
+            else -> detectedTargetLandscape?.let { displayLandscape = it }
         }
 
         updateDisplayModeButton()
@@ -662,41 +674,31 @@ class MainActivity : AppCompatActivity() {
             currentDisplayId = -1
             setPreviewRunning(false)
             displayOperationGeneration++
-            virtualDisplayStatus.text =
-                "正在切换${if (gameMode) "游戏模式（4:3）" else "普通模式（自动比例）"}，先释放当前虚拟屏…"
+            virtualDisplayStatus.text = "正在切换为${forceLabel()}，先释放当前虚拟屏…"
             lifecycleScope.launch {
                 withContext(Dispatchers.IO) { VirtualDisplayManager.release(oldDisplayId) }
                 applyPreviewBufferSize()
                 previewContainer.setAspectRatio(displayWidth, displayHeight)
                 updateResolutionInfo()
-                virtualDisplayStatus.text =
-                    "已切换到${if (gameMode) "游戏模式（4:3）" else "普通模式"}，请重新点“启动到虚拟屏”"
+                virtualDisplayStatus.text = "已切换为${forceLabel()}，请重新点“启动到虚拟屏”"
             }
         } else {
-            applySelectedResolutionGeometry(preset)
             applyPreviewBufferSize()
             previewContainer.setAspectRatio(displayWidth, displayHeight)
             updateResolutionInfo()
-            virtualDisplayStatus.text =
-                "下次启动将使用${if (gameMode) "游戏模式（4:3）" else "普通模式（自动比例）"}"
+            virtualDisplayStatus.text = "下次启动将使用${forceLabel()}"
         }
     }
 
     private fun updateDisplayModeButton() {
-        displayModeButton.text =
-            if (gameMode) "游戏模式：开启（4:3）" else "游戏模式：关闭（自动比例）"
+        if (!::displayModeButton.isInitialized || !::displayModePortraitButton.isInitialized) return
+        displayModeButton.text = if (forceOrientation == 1) "强制横屏：开启" else "强制横屏：关闭"
+        displayModePortraitButton.text = if (forceOrientation == 2) "强制竖屏：开启" else "强制竖屏：关闭"
     }
 
     private fun applySelectedResolutionGeometry(preset: ResolutionPreset) {
-        if (gameMode) {
-            val short = preset.shortEdge
-            val long = short * 4 / 3
-            displayWidth = if (displayLandscape) long else short
-            displayHeight = if (displayLandscape) short else long
-        } else {
-            displayWidth = if (displayLandscape) preset.longEdge else preset.shortEdge
-            displayHeight = if (displayLandscape) preset.shortEdge else preset.longEdge
-        }
+        displayWidth = if (displayLandscape) preset.longEdge else preset.shortEdge
+        displayHeight = if (displayLandscape) preset.shortEdge else preset.longEdge
         displayDpi = preset.dpi
         if (::scriptTrajectoryView.isInitialized) {
             scriptTrajectoryView.setDisplaySize(displayWidth, displayHeight)
@@ -751,7 +753,7 @@ class MainActivity : AppCompatActivity() {
         if (!::resolutionSpinner.isInitialized || !::resolutionInfo.isInitialized) return
         val position = resolutionSpinner.selectedItemPosition.coerceIn(0, resolutionPresets.lastIndex)
         val preset = resolutionPresets[position]
-        val ratioLabel = if (gameMode) "4:3" else "自动比例"
+        val ratioLabel = if (forceOrientation != 0) forceLabel() else "自动比例"
         resolutionInfo.text =
             "当前：${preset.label}（${displayWidth}×${displayHeight}）${orientationLabel()} · $ratioLabel"
         previewContainer.setAspectRatio(displayWidth, displayHeight)
@@ -780,7 +782,7 @@ class MainActivity : AppCompatActivity() {
     private fun applyDetectedOrientation(packageName: String) {
         val landscape = detectTargetLandscape(packageName)
         detectedTargetLandscape = landscape
-        if (landscape == null || gameMode) {
+        if (landscape == null || forceOrientation != 0) {
             updateResolutionInfo()
             return
         }
@@ -948,9 +950,11 @@ class MainActivity : AppCompatActivity() {
             val detectedLandscape = withContext(Dispatchers.Default) {
                 detectTargetLandscape(pkg)
             }
-            if (detectedLandscape != null) {
-                detectedTargetLandscape = detectedLandscape
-                displayLandscape = if (gameMode) true else detectedLandscape
+            if (detectedLandscape != null) detectedTargetLandscape = detectedLandscape
+            displayLandscape = when (forceOrientation) {
+                1 -> true
+                2 -> false
+                else -> detectedLandscape ?: displayLandscape
             }
             val position = resolutionSpinner.selectedItemPosition
                 .coerceIn(0, resolutionPresets.lastIndex)
@@ -1238,7 +1242,7 @@ class MainActivity : AppCompatActivity() {
         outState.putInt(STATE_DISPLAY_HEIGHT, displayHeight)
         outState.putInt(STATE_DISPLAY_DPI, displayDpi)
         outState.putBoolean(STATE_DISPLAY_LANDSCAPE, displayLandscape)
-        outState.putBoolean(STATE_GAME_MODE, gameMode)
+        outState.putInt(STATE_FORCE_ORIENTATION, forceOrientation)
         outState.putInt(
             STATE_RESOLUTION_POSITION,
             if (::resolutionSpinner.isInitialized) resolutionSpinner.selectedItemPosition else 2

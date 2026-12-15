@@ -626,7 +626,13 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="游戏模式：关闭（自动比例）" />
+            android:text="强制横屏：关闭" /><Button
+            android:id="@+id/displayModePortraitButton"
+            style="@style/Widget.VC.Button.Tonal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="强制竖屏：关闭" />
             </LinearLayout>
 <LinearLayout
             android:id="@+id/debugCard"
