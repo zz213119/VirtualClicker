@@ -54,6 +54,7 @@ class MainActivity : AppCompatActivity() {
 
         private const val PREFS_NAME = "virtualclicker_preferences"
         private const val PREF_SELECTED_PACKAGE = "selected_package"
+        private const val PREF_WECHAT_DARK_TIP_OFF = "wechat_dark_tip_off"
         private const val PREF_SELECTED_LABEL = "selected_label"
     }
 
@@ -1199,7 +1200,59 @@ class MainActivity : AppCompatActivity() {
             if (pkg != null && currentDisplayId < 0) {
                 applyDetectedOrientation(pkg)
             }
+            if (pkg == "com.tencent.mm") showWeChatDarkModeTip()
         }
+    }
+
+    /**
+     * 选择微信时提示：系统深色模式开着的话，手动控制时微信会在点击后被系统重启（整屏黑一下）。
+     * 需要先关掉系统深色模式；提示强制阅读 3 秒，可勾选“下次不再提示”。系统当前不是深色时不弹。
+     */
+    private fun showWeChatDarkModeTip() {
+        if (preferences.getBoolean(PREF_WECHAT_DARK_TIP_OFF, false)) return
+        val systemDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        if (!systemDark) return
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        box.addView(android.widget.TextView(this).apply {
+            text = "检测到手机的系统深色模式是开着的。\n\n在虚拟屏里用微信时，手动点击会让系统重启微信页面，表现为每点一下整屏黑一下。" +
+                "请先到系统设置里把「深色模式」关掉（微信自己的深色设置可以保留）。\n\n" +
+                "也可以在“应用设置”里打开“虚拟屏运行期间临时关闭系统深色模式”，由本应用自动处理。"
+            textSize = 15f
+        })
+        val never = android.widget.CheckBox(this).apply { text = "下次不再提示" }
+        box.addView(never)
+        val dlg = android.app.AlertDialog.Builder(this)
+            .setTitle("使用微信前请先关闭深色模式")
+            .setView(box)
+            .setCancelable(false)
+            .setPositiveButton("我知道了", null)
+            .setNeutralButton("去显示设置", null)
+            .create()
+        dlg.show()
+        val ok = dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+        val go = dlg.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)
+        ok.isEnabled = false
+        go.isEnabled = false
+        fun finish(openSettings: Boolean) {
+            if (never.isChecked) preferences.edit().putBoolean(PREF_WECHAT_DARK_TIP_OFF, true).apply()
+            dlg.dismiss()
+            if (openSettings) runCatching { startActivity(Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)) }
+        }
+        ok.setOnClickListener { finish(false) }
+        go.setOnClickListener { finish(true) }
+        object : android.os.CountDownTimer(3000, 250) {
+            override fun onTick(ms: Long) { ok.text = "我知道了（${(ms + 999) / 1000}）" }
+            override fun onFinish() {
+                ok.text = "我知道了"
+                ok.isEnabled = true
+                go.isEnabled = true
+            }
+        }.start()
     }
 
     /** 供后续 Phase 1 的 createDisplay+launch 调用链使用。 */
