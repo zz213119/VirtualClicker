@@ -39,7 +39,7 @@ object VirtualDisplayManager {
             .daemon(true)           // Keep the Shizuku UserService alive for background scripts.
             .processNameSuffix("vd_service")
             .debuggable(BuildConfig.DEBUG)
-            .version(38)   // 每次修改 AIDL / UserService 代码都要 +1，否则 Shizuku 会继续复用旧的守护进程
+            .version(39)   // 每次修改 AIDL / UserService 代码都要 +1，否则 Shizuku 会继续复用旧的守护进程
     }
 
     val isBound: Boolean get() = service != null
@@ -75,6 +75,7 @@ object VirtualDisplayManager {
         runCatching { service?.setKeepDisplayAwake(Prefs.keepDisplayAwake(ctx)) }
         runCatching { service?.setIdleCloseMinutes(Prefs.idleCloseMinutes(ctx)) }
         runCatching { service?.setMuteVirtualApps(Prefs.muteVirtualApps(ctx)) }
+        runCatching { service?.setForceLightMode(Prefs.forceLightWhileRunning(ctx)) }
     }
 
     fun appendLogRemote(section: String, body: String) {
@@ -135,6 +136,10 @@ object VirtualDisplayManager {
 
     fun pressCombo(displayId: Int, keyCodes: IntArray): Boolean =
         runCatching { service?.pressCombo(displayId, keyCodes) ?: false }.getOrDefault(false)
+
+    fun setForceLightMode(enabled: Boolean) {
+        runCatching { service?.setForceLightMode(enabled) }
+    }
 
     fun setMuteVirtualApps(enabled: Boolean) {
         runCatching { service?.setMuteVirtualApps(enabled) }

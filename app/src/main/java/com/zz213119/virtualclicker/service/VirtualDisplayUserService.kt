@@ -224,6 +224,7 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
                     "actual=${vd.display.width}x${vd.display.height}\n" +
                     "rotation=${vd.display.rotation}"
             )
+            runCatching { applyForceLight() }
             displayId
         } catch (e: Throwable) {
             Log.e(TAG, "createVirtualDisplay failed", e)
@@ -238,6 +239,50 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
     @Volatile private var muteVirtualApps = false
     private val mutedPkgs = ConcurrentHashMap.newKeySet<String>()
     private val muteFile = File("/data/local/tmp/vc_muted_pkgs")
+    private val nightFile = File("/data/local/tmp/vc_night_restore")
+    @Volatile private var forceLightMode = false
+    private val nightLock = Any()
+    private var nightChangedFrom: String? = null
+
+    /** 读系统深色模式设置：yes / no / auto / custom_schedule / custom_bedtime；读不到返回 null。 */
+    private fun readNightMode(): String? {
+        val out = shellText("cmd", "uimode", "night").trim().lowercase()
+        val m = Regex("(yes|no|auto|custom_schedule|custom_bedtime)").find(out.substringAfter(":", out))
+        return m?.value
+    }
+
+    private fun applyForceLight() {
+        if (!forceLightMode) return
+        synchronized(nightLock) {
+            if (nightChangedFrom != null) return
+            val cur = readNightMode()
+            if (cur == null || cur == "no") {
+                appendLog("FORCE LIGHT", "skip cur=$cur")
+                return
+            }
+            nightChangedFrom = cur
+            runCatching { nightFile.writeText(cur) }
+            val r = execTimeout(5000, "cmd", "uimode", "night", "no")
+            appendLog("FORCE LIGHT", "night $cur -> no (exit=${r.first}) now=${readNightMode()}")
+        }
+    }
+
+    private fun restoreNightMode() {
+        synchronized(nightLock) {
+            val from = nightChangedFrom ?: runCatching { nightFile.readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() }
+            if (from == null) return
+            val r = execTimeout(5000, "cmd", "uimode", "night", from)
+            appendLog("FORCE LIGHT", "restore night -> $from (exit=${r.first}) now=${readNightMode()}")
+            nightChangedFrom = null
+            runCatching { nightFile.delete() }
+        }
+    }
+
+    override fun setForceLightMode(enabled: Boolean) {
+        forceLightMode = enabled
+        appendLog("FORCE LIGHT SETTING", "enabled=$enabled displays=${displays.size}")
+        if (enabled) { if (displays.isNotEmpty()) applyForceLight() } else restoreNightMode()
+    }
 
     private val muteLock = Any()
     private val leftoverDone = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -253,6 +298,7 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
             runCatching {
                 Thread.sleep(1500)
                 ensureLeftoverRestored()
+                if (displays.isEmpty()) restoreNightMode()   // 上次异常退出时没来得及恢复深色模式
             }
         }.start()
     }
@@ -1251,6 +1297,14 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
     }
 
     private fun cleanupDisplay(displayId: Int, reason: String) {
+        try {
+            cleanupDisplayInner(displayId, reason)
+        } finally {
+            if (displays.isEmpty()) runCatching { restoreNightMode() }
+        }
+    }
+
+    private fun cleanupDisplayInner(displayId: Int, reason: String) {
         attachedSurfaces.remove(displayId)
         releaseDisplayWakeLock(displayId)
         // 释放前先强杀这块屏上启动的应用：否则销毁虚拟屏时它的任务会被系统挪回主屏残留，
@@ -1665,6 +1719,7 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub() {
 
     override fun destroy() {
         restoreAllMuted()
+        runCatching { restoreNightMode() }
         if (screenOffActive) runCatching { setScreenOffMode(false) }
         val ids = (displays.keys + sinks.keys).toSet()
         ids.forEach { cleanupDisplay(it, "user_service_destroy") }

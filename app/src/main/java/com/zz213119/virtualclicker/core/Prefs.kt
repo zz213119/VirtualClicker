@@ -33,6 +33,8 @@ object Prefs {
     fun keepDisplayAwake(c: Context) = sp(c).getBoolean("keep_display_awake", true)
     /** 虚拟屏启动应用时静音该应用（只影响虚拟屏里的应用，主屏其它应用声音正常）。默认关闭。 */
     fun muteVirtualApps(c: Context) = sp(c).getBoolean("mute_virtual_apps", false)
+    /** 虚拟屏运行期间临时关闭系统深色模式（结束后自动恢复），避免微信等应用在点击后被系统重启、整屏黑一下。默认开启。 */
+    fun forceLightWhileRunning(c: Context) = sp(c).getBoolean("force_light_while_running", true)
     fun idleCloseMinutes(c: Context): Int = sp(c).getInt("idle_close_min", 10).coerceIn(0, 720)
     fun setIdleCloseMinutes(c: Context, m: Int) = sp(c).edit().putInt("idle_close_min", m.coerceIn(0, 720)).apply()
     fun oneClickMode(c: Context) = sp(c).getBoolean("one_click_mode", false)

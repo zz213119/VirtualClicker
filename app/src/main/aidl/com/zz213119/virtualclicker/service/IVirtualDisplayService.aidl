@@ -104,5 +104,9 @@ interface IVirtualDisplayService {
     boolean pressCombo(int displayId, in int[] keyCodes);   // 组合键，如 Ctrl+V = [113, 50]
 
     // Called by Shizuku when the UserService is torn down.
+    // 虚拟屏运行期间临时把系统深色模式改成“关”，全部虚拟屏释放后恢复原状态。
+    // 原因：手动控制时焦点在主屏和虚拟屏之间切换，系统全局配置（含深色模式）跟着跳，微信等没声明处理该变化的应用会被系统重启（整屏黑一下）。
+    void setForceLightMode(boolean enabled);
+
     void destroy();
 }

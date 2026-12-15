@@ -144,6 +144,9 @@ class SettingsActivity : AppCompatActivity() {
         bindSwitch(R.id.switchMuteVirtual, "mute_virtual_apps", Prefs.muteVirtualApps(this)) {
             VirtualDisplayManager.setMuteVirtualApps(it)
         }
+        bindSwitch(R.id.switchForceLight, "force_light_while_running", Prefs.forceLightWhileRunning(this)) {
+            VirtualDisplayManager.setForceLightMode(it)
+        }
         bindSwitch(R.id.switchAutoScreenOff, "auto_screen_off", Prefs.autoScreenOff(this))
         bindSwitch(R.id.switchDebug, "show_debug_tools", Prefs.showDebugTools(this))
         bindSwitch(R.id.switchKeepLogs7d, "keep_logs_7d", Prefs.keepLogs7Days(this)) { on ->

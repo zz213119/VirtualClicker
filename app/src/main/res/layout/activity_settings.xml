@@ -259,6 +259,15 @@
             android:textSize="14sp" />
 
         <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switchForceLight"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="44dp"
+            android:text="虚拟屏运行期间临时关闭系统深色模式（防止微信等应用点一下就被系统重启、整屏黑一下；虚拟屏全部关闭后自动恢复成你原来的设置）"
+            android:textColor="@color/vc_text"
+            android:textSize="14sp" />
+
+        <androidx.appcompat.widget.SwitchCompat
             android:id="@+id/switchAutoScreenOff"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
