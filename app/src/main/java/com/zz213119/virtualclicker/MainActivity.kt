@@ -1206,13 +1206,10 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * 选择微信时提示：系统深色模式开着的话，手动控制时微信会在点击后被系统重启（整屏黑一下）。
-     * 需要先关掉系统深色模式；提示强制阅读 3 秒，可勾选“下次不再提示”。系统当前不是深色时不弹。
+     * 需要先关掉系统深色模式；提示强制阅读 3 秒，可勾选“下次不再提示”。每次选择微信都弹（本应用界面自己是浅色主题，读不准系统当前是不是深色，所以不做判断）。
      */
     private fun showWeChatDarkModeTip() {
         if (preferences.getBoolean(PREF_WECHAT_DARK_TIP_OFF, false)) return
-        val systemDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
-        if (!systemDark) return
         val pad = (20 * resources.displayMetrics.density).toInt()
         val box = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
