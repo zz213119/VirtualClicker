@@ -1210,32 +1210,19 @@ class MainActivity : AppCompatActivity() {
      */
     private fun showWeChatDarkModeTip() {
         if (preferences.getBoolean(PREF_WECHAT_DARK_TIP_OFF, false)) return
-        val pad = (20 * resources.displayMetrics.density).toInt()
-        val box = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(pad, pad / 2, pad, 0)
-        }
-        box.addView(android.widget.TextView(this).apply {
-            text = "检测到手机的系统深色模式是开着的。\n\n在虚拟屏里用微信时，手动点击会让系统重启微信页面，表现为每点一下整屏黑一下。" +
-                "请先到系统设置里把「深色模式」关掉（微信自己的深色设置可以保留）。\n\n" +
-                "也可以在“应用设置”里打开“虚拟屏运行期间临时关闭系统深色模式”，由本应用自动处理。"
-            textSize = 15f
-        })
-        val never = android.widget.CheckBox(this).apply { text = "下次不再提示" }
-        box.addView(never)
-        val dlg = android.app.AlertDialog.Builder(this)
-            .setTitle("使用微信前请先关闭深色模式")
-            .setView(box)
-            .setCancelable(false)
-            .setPositiveButton("我知道了", null)
-            .create()
-        dlg.show()
-        val ok = dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+        val view = layoutInflater.inflate(R.layout.dialog_wechat_dark_tip, null)
+        val never = view.findViewById<android.widget.CheckBox>(R.id.tipNever)
+        val ok = view.findViewById<android.widget.Button>(R.id.tipOk)
+        val dlg = androidx.appcompat.app.AlertDialog.Builder(this).setView(view).setCancelable(false).create()
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         ok.isEnabled = false
         ok.setOnClickListener {
             if (never.isChecked) preferences.edit().putBoolean(PREF_WECHAT_DARK_TIP_OFF, true).apply()
             dlg.dismiss()
         }
+        dlg.show()
+        dlg.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), android.view.WindowManager.LayoutParams.WRAP_CONTENT)
+        // 强制阅读 3 秒后才能点“我知道了”
         object : android.os.CountDownTimer(3000, 250) {
             override fun onTick(ms: Long) { ok.text = "我知道了（${(ms + 999) / 1000}）" }
             override fun onFinish() {

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_dialog"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="使用微信前请先关闭深色模式"
+        android:textColor="@color/vc_text"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:lineSpacingExtra="3dp"
+        android:text="在虚拟屏里用微信时，手动点击会让微信页面被重启，表现为每点一下整屏黑一下。"
+        android:textColor="@color/vc_text2"
+        android:textSize="14sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_soft"
+        android:lineSpacingExtra="3dp"
+        android:padding="14dp"
+        android:text="请先到：微信 → 设置 → 界面与显示 → 深色模式，把“深色模式”切换为“普通模式”。"
+        android:textColor="@color/vc_text"
+        android:textSize="15sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <CheckBox
+            android:id="@+id/tipNever"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="下次不再提示"
+            android:textColor="@color/vc_text2"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/tipOk"
+            style="@style/Widget.VC.Button.SendFilled"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:text="我知道了" />
+    </LinearLayout>
+</LinearLayout>
