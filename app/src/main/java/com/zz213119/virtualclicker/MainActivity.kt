@@ -1231,26 +1231,19 @@ class MainActivity : AppCompatActivity() {
             .setView(box)
             .setCancelable(false)
             .setPositiveButton("我知道了", null)
-            .setNeutralButton("去显示设置", null)
             .create()
         dlg.show()
         val ok = dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
-        val go = dlg.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)
         ok.isEnabled = false
-        go.isEnabled = false
-        fun finish(openSettings: Boolean) {
+        ok.setOnClickListener {
             if (never.isChecked) preferences.edit().putBoolean(PREF_WECHAT_DARK_TIP_OFF, true).apply()
             dlg.dismiss()
-            if (openSettings) runCatching { startActivity(Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)) }
         }
-        ok.setOnClickListener { finish(false) }
-        go.setOnClickListener { finish(true) }
         object : android.os.CountDownTimer(3000, 250) {
             override fun onTick(ms: Long) { ok.text = "我知道了（${(ms + 999) / 1000}）" }
             override fun onFinish() {
                 ok.text = "我知道了"
                 ok.isEnabled = true
-                go.isEnabled = true
             }
         }.start()
     }

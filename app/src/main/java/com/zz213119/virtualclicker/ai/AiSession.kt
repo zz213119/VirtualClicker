@@ -194,7 +194,7 @@ class AiSession(context: Context) {
         // 之前确认过这个模型不收图片：不再发截图，改为自动附上屏幕文字（OCR）
         val noVision = AiConfig.sendScreenshot(ctx) && AiConfig.noVision(ctx, base, model)
         val shot = if (AiConfig.sendScreenshot(ctx) && displayId >= 0 && !noVision) screenshotBase64(displayId) else null
-        var visionNote: String? = if (noVision && displayId >= 0) "(不支持识图：$model，已自动改用屏幕文字识别) " else null
+        var visionNote: String? = if (noVision && displayId >= 0) "(此模型之前被判定为不支持识图，没有发送截图，改用屏幕文字识别；如果其实支持，在“配置”里点一次“保存”即可重新尝试) " else null
         LogWriter.write("AI", "ask format=$format model=$model mode=$mode displayId=$displayId control=$control screenshot=${shot != null} chars=${userText.length} chat=$chatId")
 
         // 快速模式：提问时就把当前屏幕文字一起发给模型，它一开始就“看得见”，不用先花一次请求去读屏
@@ -233,9 +233,18 @@ class AiSession(context: Context) {
                 }
                 try {
                     val r = call(null, ocr)
-                    AiConfig.markNoVision(ctx, base, model)
-                    visionNote = "(不支持识图：$model，已自动改用屏幕文字识别) "
-                    LogWriter.write("AI", "no-vision marked for $model")
+                    val brief = m.replace(Regex("\\s+"), " ").take(140)
+                    // 只有报错明确指向“图片/多模态不支持”才记成“此模型不支持识图”；
+                    // 其它 400（图片太大、参数问题、偶发错误等）只对这一次改用文字识别，下次仍然带图。
+                    val clearlyNoVision = Regex("(?i)image|modal|vision|multimodal|multi-modal|content\\.type|image_url|1210|only.{0,20}text|不支持|图片|图像|视觉").containsMatchIn(m)
+                    if (clearlyNoVision) {
+                        AiConfig.markNoVision(ctx, base, model)
+                        visionNote = "(不支持识图：$brief；已自动改用屏幕文字识别) "
+                        LogWriter.write("AI", "no-vision marked for $model: $brief")
+                    } else {
+                        visionNote = "(本次带截图的请求失败：$brief；这一次改用屏幕文字识别，下次仍会带截图) "
+                        LogWriter.write("AI", "image request failed but not marked no-vision: $brief")
+                    }
                     r
                 } catch (e2: Throwable) { errResult(e2) }
             } else errResult(e)
