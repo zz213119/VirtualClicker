@@ -1324,6 +1324,10 @@ class MainActivity : AppCompatActivity() {
         val log = findViewById<TextView>(R.id.aiLog)
         val status = findViewById<TextView>(R.id.aiStatus)
         val input = findViewById<android.widget.EditText>(R.id.aiInput)
+        // 首页外层滚动默认不自动跟随焦点；只有用户点输入框（弹键盘）的 1.5 秒内才允许，把输入框带到可见位置
+        val homeScroll = findViewById<com.zz213119.virtualclicker.ui.HomeScrollView>(R.id.pageHome)
+        input.setOnFocusChangeListener { _, hasFocus -> if (hasFocus) homeScroll.allowAutoScrollFor(1500) }
+        input.setOnClickListener { homeScroll.allowAutoScrollFor(1500) }
         val send = findViewById<Button>(R.id.aiSendButton)
         val scroll = findViewById<android.widget.ScrollView>(R.id.aiScroll)
         val config = findViewById<Button>(R.id.aiConfigButton)
