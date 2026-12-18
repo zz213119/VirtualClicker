@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/vc_bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="20dp"
+        android:paddingBottom="28dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="AI 配置"
+                android:textColor="@color/vc_text"
+                android:textSize="26sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/aiCfgBack"
+                style="@style/Widget.VC.Button.Tonal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="返回" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="接口线路"
+            android:textColor="@color/vc_text"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="可以添加多条线路，每条线路可以填多个密钥。提问时按从上到下的顺序优先使用第一个，出错会自动换到下一个。"
+            android:textColor="@color/vc_text2"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:id="@+id/aiEndpointContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <Button
+            android:id="@+id/aiAddEndpoint"
+            style="@style/Widget.VC.Button.Tonal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="＋ 添加接口线路" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="对话"
+            android:textColor="@color/vc_text"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                style="@style/AiCfgLabel"
+                android:layout_marginTop="0dp"
+                android:text="系统提示词（可留空，用默认的只读助手）" />
+
+            <EditText
+                android:id="@+id/aiSysPrompt"
+                style="@style/AiCfgInput"
+                android:gravity="top|start"
+                android:hint="系统提示词"
+                android:inputType="textMultiLine"
+                android:maxLines="6"
+                android:minLines="3" />
+
+            <CheckBox
+                android:id="@+id/aiShot"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="模型支持识图：提问时直接附带虚拟屏截图（不勾选则只靠文字识别读屏；会多耗流量 / 费用）"
+                android:textColor="@color/vc_text"
+                android:textSize="14sp" />
+
+            <CheckBox
+                android:id="@+id/aiNotify"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="AI 任务结束或中断时发通知"
+                android:textColor="@color/vc_text"
+                android:textSize="14sp" />
+
+            <CheckBox
+                android:id="@+id/aiUnattended"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="无人值守模式：我不在场时 AI 不许中途提问；它一提问就自动替我回复“自己决定并继续”（最多 5 次）"
+                android:textColor="@color/vc_text"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="限制与压缩"
+            android:textColor="@color/vc_text"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                style="@style/AiCfgLabel"
+                android:layout_marginTop="0dp"
+                android:text="单次提问的操作上限（点击 / 长按 / 滑动 / 等待的总次数，0 = 不限制）" />
+
+            <EditText
+                android:id="@+id/aiMaxActions"
+                style="@style/AiCfgInput"
+                android:inputType="number" />
+
+            <TextView
+                style="@style/AiCfgLabel"
+                android:text="单次提问最多连续调用工具的轮数（0 = 不限制）" />
+
+            <EditText
+                android:id="@+id/aiMaxRounds"
+                style="@style/AiCfgInput"
+                android:inputType="number" />
+
+            <TextView
+                style="@style/AiCfgLabel"
+                android:text="模型上下文窗口（token，按你用的模型填；0 = 不自动压缩）" />
+
+            <EditText
+                android:id="@+id/aiCtxWindow"
+                style="@style/AiCfgInput"
+                android:inputType="number" />
+
+            <TextView
+                style="@style/AiCfgLabel"
+                android:text="自动压缩的触发比例（%，默认 75）" />
+
+            <EditText
+                android:id="@+id/aiCompressPct"
+                style="@style/AiCfgInput"
+                android:inputType="number" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="说明：只作用于虚拟屏里的内容，不读也不碰手机本体屏幕；是否允许 AI 点击 / 滑动由设置页的另一个开关决定（默认只读）；密钥加密保存在本机；提问时，识别出的文字（和可选的截图）会发送到你填写的服务商。接口地址需为 https。"
+            android:textColor="@color/vc_text2"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:gravity="end"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/aiCfgCancel"
+                style="@style/Widget.VC.Button.Tonal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="取消" />
+
+            <Button
+                android:id="@+id/aiCfgSave"
+                style="@style/Widget.VC.Button.Filled"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:text="保存" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

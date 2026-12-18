@@ -65,6 +65,7 @@ class AiSession(context: Context) {
     private var toolMs = 0L
     private var selfChecked = false
     private var unattendedNudges = 0
+    @Volatile private var retryEnabled = true
     /** 模型不支持“推理/思考”这类额外参数时记一下，之后不再带（避免每次多失败一次）。 */
     private var extrasUnsupportedFor = ""
 
@@ -158,20 +159,23 @@ class AiSession(context: Context) {
         toolUsed = false
         selfChecked = false
         unattendedNudges = 0
-        val format = AiConfig.format(ctx)
-        val base = AiConfig.baseUrl(ctx).trim().trimEnd('/')
-        val model = AiConfig.model(ctx).trim()
-        val key = AiConfig.apiKey(ctx)
-        if (base.isEmpty() || model.isEmpty() || key.isEmpty()) {
+        // 候选列表：每条线路的每个密钥按顺序排开，先用第一个，报错自动换下一个
+        val allCands = AiConfig.candidates(ctx).filter { it.base.isNotEmpty() && it.model.isNotEmpty() && it.key.isNotEmpty() }
+        val cands = allCands.filter { it.base.startsWith("https://") }
+        if (allCands.isEmpty()) {
             val m = "还没配置完整：请点“配置”填写接口地址、密钥、模型。"
             emit("AI：$m\n\n")
             return@withContext Result(m, Outcome.ERROR)
         }
-        if (!base.startsWith("https://")) {
+        if (cands.isEmpty()) {
             val m = "接口地址必须是 https:// 开头（系统不允许明文 http）。"
             emit("AI：$m\n\n")
             return@withContext Result(m, Outcome.ERROR)
         }
+        var ci = 0
+        val format = cands[0].format
+        val base = cands[0].base
+        val model = cands[0].model
         if (historyFormat != format) {
             if (history.length() > 0) {
                 emit("（接口格式已更换，之前的上下文已重置，只保留显示记录）\n")
@@ -206,14 +210,52 @@ class AiSession(context: Context) {
             toolUsed = true
             "$userText\n\n【发送时的屏幕文字（系统自动附上，之后画面可能已变化）】\n$txt"
         } else userText
-        fun call(sh: String?, tx: String): Result =
-            if (format == AiConfig.FORMAT_ANTHROPIC) askAnthropic(base, model, key, sys, tx, sh, displayId)
-            else askOpenAi(base, model, key, sys, tx, sh, displayId)
+        var histLenBefore = history.length()
+        fun callOne(c: AiConfig.Candidate, sh: String?, tx: String, resume: Boolean): Result {
+            // 只有最后一个候选才在原地重试（5 次）；前面的出错就直接换下一个，不耽误时间
+            retryEnabled = (ci == cands.lastIndex)
+            return if (c.format == AiConfig.FORMAT_ANTHROPIC) askAnthropic(c.base, c.model, c.key, sys, tx, sh, displayId, resume)
+            else askOpenAi(c.base, c.model, c.key, sys, tx, sh, displayId, resume)
+        }
+        fun call(sh: String?, tx: String): Result {
+            var resume = false
+            while (true) {
+                val c = cands[ci]
+                try {
+                    return callOne(c, sh, tx, resume)
+                } catch (e: Throwable) {
+                    val m = e.message ?: ""
+                    // 带截图被 400/415/422 拒绝的，交给下面的“改用文字识别”处理，不换线路
+                    val imageReject = sh != null && history.length() <= histLenBefore + 1 &&
+                        (m.startsWith("HTTP 400") || m.startsWith("HTTP 415") || m.startsWith("HTTP 422"))
+                    if (e !is IOException || imageReject || ci + 1 >= cands.size || stopFlag) throw e
+                    val next = cands[ci + 1]
+                    if (next.format != c.format) {
+                        // 任务进行到一半时，没法把上下文换成另一种接口格式
+                        if (history.length() > histLenBefore + 1) throw e
+                        while (history.length() > histLenBefore) history.remove(history.length() - 1)
+                        if (history.length() > 0 && historyFormat != next.format) {
+                            history = JSONArray()
+                            histLenBefore = 0
+                            emit("（切换到另一种接口格式，之前的上下文已重置）\n")
+                        }
+                        historyFormat = next.format
+                        resume = false
+                    } else {
+                        resume = history.length() > histLenBefore
+                    }
+                    val brief = m.replace(Regex("\\s+"), " ").take(100)
+                    LogWriter.write("AI", "failover ${c.label} -> ${next.label}: $brief")
+                    status("「${c.label}」出错，切换到「${next.label}」…")
+                    emit("（「${c.label}」出错：$brief；已自动切换到「${next.label}」）\n")
+                    ci++
+                }
+            }
+        }
         fun errResult(e: Throwable): Result {
             LogWriter.write("AI", "error ${e.javaClass.simpleName}: ${e.message?.take(300)}")
             return Result("出错：${e.message ?: e.javaClass.simpleName}", Outcome.ERROR)
         }
-        val histLenBefore = history.length()
         val result = try {
             call(shot, sendText)
         } catch (e: Throwable) {
@@ -238,9 +280,9 @@ class AiSession(context: Context) {
                     // 其它 400（图片太大、参数问题、偶发错误等）只对这一次改用文字识别，下次仍然带图。
                     val clearlyNoVision = Regex("(?i)image|modal|vision|multimodal|multi-modal|content\\.type|image_url|1210|only.{0,20}text|不支持|图片|图像|视觉").containsMatchIn(m)
                     if (clearlyNoVision) {
-                        AiConfig.markNoVision(ctx, base, model)
+                        AiConfig.markNoVision(ctx, cands[ci].base, cands[ci].model)
                         visionNote = "(不支持识图：$brief；已自动改用屏幕文字识别) "
-                        LogWriter.write("AI", "no-vision marked for $model: $brief")
+                        LogWriter.write("AI", "no-vision marked for ${cands[ci].model}: $brief")
                     } else {
                         visionNote = "(本次带截图的请求失败：$brief；这一次改用屏幕文字识别，下次仍会带截图) "
                         LogWriter.write("AI", "image request failed but not marked no-vision: $brief")
@@ -260,17 +302,19 @@ class AiSession(context: Context) {
     // ---------------- OpenAI 兼容 ----------------
     private fun askOpenAi(
         base: String, model: String, key: String, sys: String, userText: String,
-        shot: String?, displayId: Int
+        shot: String?, displayId: Int, resume: Boolean = false
     ): Result {
-        val userMsg = JSONObject().put("role", "user")
-        if (shot != null) {
-            userMsg.put(
-                "content", JSONArray()
-                    .put(JSONObject().put("type", "text").put("text", userText))
-                    .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$shot")))
-            )
-        } else userMsg.put("content", userText)
-        history.put(userMsg)
+        if (!resume) {
+            val userMsg = JSONObject().put("role", "user")
+            if (shot != null) {
+                userMsg.put(
+                    "content", JSONArray()
+                        .put(JSONObject().put("type", "text").put("text", userText))
+                        .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$shot")))
+                )
+            } else userMsg.put("content", userText)
+            history.put(userMsg)
+        }
 
         val url = AiConfig.chatUrl(AiConfig.FORMAT_OPENAI, base)
         val maxR = AiConfig.maxRounds(ctx)
@@ -334,15 +378,17 @@ class AiSession(context: Context) {
     // ---------------- Anthropic ----------------
     private fun askAnthropic(
         base: String, model: String, key: String, sys: String, userText: String,
-        shot: String?, displayId: Int
+        shot: String?, displayId: Int, resume: Boolean = false
     ): Result {
-        val content = JSONArray()
-        if (shot != null) {
-            content.put(JSONObject().put("type", "image").put("source",
-                JSONObject().put("type", "base64").put("media_type", "image/jpeg").put("data", shot)))
+        if (!resume) {
+            val content = JSONArray()
+            if (shot != null) {
+                content.put(JSONObject().put("type", "image").put("source",
+                    JSONObject().put("type", "base64").put("media_type", "image/jpeg").put("data", shot)))
+            }
+            content.put(JSONObject().put("type", "text").put("text", userText))
+            history.put(JSONObject().put("role", "user").put("content", content))
         }
-        content.put(JSONObject().put("type", "text").put("text", userText))
-        history.put(JSONObject().put("role", "user").put("content", content))
 
         val url = AiConfig.chatUrl(AiConfig.FORMAT_ANTHROPIC, base)
         val headers = mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01")
@@ -1067,7 +1113,7 @@ class AiSession(context: Context) {
     private fun post(url: String, headers: Map<String, String>, body: JSONObject, readTimeoutMs: Int = 120_000): JSONObject {
         // 请求出错自动重试最多 5 次，每次间隔 2 秒，界面状态显示 (n/5)。
         // 不重试：400/415/422（请求本身有问题，重试没用，且由调用方的“降级/改文字识别”逻辑处理）；摘要请求（readTimeout 非默认值，自带兜底）。
-        val canRetry = readTimeoutMs == 120_000
+        val canRetry = readTimeoutMs == 120_000 && retryEnabled
         var attempt = 0
         while (true) {
             val t0 = System.currentTimeMillis()

@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="12dp"
+    android:background="@drawable/bg_card"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/epTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="@color/vc_text"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/epUp"
+            style="@style/Widget.VC.Button.Chip"
+            android:layout_width="40dp"
+            android:layout_height="36dp"
+            android:minWidth="0dp"
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp"
+            android:text="↑" />
+
+        <Button
+            android:id="@+id/epDown"
+            style="@style/Widget.VC.Button.Chip"
+            android:layout_width="40dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:minWidth="0dp"
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp"
+            android:text="↓" />
+
+        <Button
+            android:id="@+id/epDelete"
+            style="@style/Widget.VC.Button.Chip"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:text="删除" />
+    </LinearLayout>
+
+    <TextView
+        style="@style/AiCfgLabel"
+        android:text="名称" />
+
+    <EditText
+        android:id="@+id/epName"
+        style="@style/AiCfgInput"
+        android:hint="给这条线路起个名字，比如 主力 / 备用"
+        android:inputType="text" />
+
+    <TextView
+        style="@style/AiCfgLabel"
+        android:text="接口格式" />
+
+    <Spinner
+        android:id="@+id/epFormat"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" />
+
+    <TextView
+        style="@style/AiCfgLabel"
+        android:text="接口地址（Base URL）" />
+
+    <EditText
+        android:id="@+id/epBase"
+        style="@style/AiCfgInput"
+        android:hint="例如 https://api.openai.com/v1"
+        android:inputType="textUri" />
+
+    <TextView
+        android:id="@+id/epActual"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textColor="@color/vc_text2"
+        android:textSize="11sp" />
+
+    <TextView
+        style="@style/AiCfgLabel"
+        android:text="模型（点右边“列表”可从服务商拉取）" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <EditText
+            android:id="@+id/epModel"
+            style="@style/AiCfgInput"
+            android:layout_width="0dp"
+            android:layout_marginTop="0dp"
+            android:layout_weight="1"
+            android:hint="模型名，按服务商文档填写"
+            android:inputType="text" />
+
+        <Button
+            android:id="@+id/epList"
+            style="@style/Widget.VC.Button.Tonal"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:minWidth="0dp"
+            android:text="列表" />
+    </LinearLayout>
+
+    <TextView
+        style="@style/AiCfgLabel"
+        android:text="API 密钥（点右边 ＋ 可添加更多，按顺序使用，出错自动换下一个）" />
+
+    <LinearLayout
+        android:id="@+id/epKeys"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical" />
+</LinearLayout>

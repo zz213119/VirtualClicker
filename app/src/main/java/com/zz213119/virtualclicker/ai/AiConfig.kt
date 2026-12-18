@@ -25,9 +25,101 @@ object AiConfig {
 
     private fun sp(c: Context) = c.applicationContext.getSharedPreferences("vc_ai", Context.MODE_PRIVATE)
 
-    fun format(c: Context): String = sp(c).getString("format", FORMAT_OPENAI) ?: FORMAT_OPENAI
-    fun baseUrl(c: Context): String = sp(c).getString("base_url", "") ?: ""
-    fun model(c: Context): String = sp(c).getString("model", "") ?: ""
+    /** 一条接口线路：格式、地址、模型和若干个密钥（按顺序使用，出错自动换下一个）。 */
+    data class Endpoint(
+        var id: String,
+        var name: String,
+        var format: String,
+        var baseUrl: String,
+        var model: String,
+        var keys: MutableList<String>
+    )
+
+    /** 实际发请求用的一个“线路 + 密钥”组合。 */
+    data class Candidate(
+        val endpointName: String,
+        val keyIndex: Int,
+        val keyCount: Int,
+        val format: String,
+        val base: String,
+        val model: String,
+        val key: String
+    ) {
+        val label: String get() = if (keyCount > 1) "$endpointName #${keyIndex + 1}" else endpointName
+    }
+
+    /** 读取所有线路（密钥已解密，仅在内存里）。第一次读取时把旧版的单个配置迁移成“默认配置”。 */
+    fun endpoints(c: Context): MutableList<Endpoint> {
+        val s = sp(c)
+        val raw = s.getString("endpoints_json", null)
+        val out = mutableListOf<Endpoint>()
+        if (raw == null) {
+            val enc = s.getString("api_key_enc", "") ?: ""
+            val base = s.getString("base_url", "") ?: ""
+            val model = s.getString("model", "") ?: ""
+            if (base.isNotBlank() || model.isNotBlank() || enc.isNotEmpty()) {
+                val k = if (enc.isEmpty()) "" else runCatching { decrypt(enc) }.getOrDefault("")
+                out.add(
+                    Endpoint(
+                        "default", "默认配置", s.getString("format", FORMAT_OPENAI) ?: FORMAT_OPENAI,
+                        base, model, if (k.isBlank()) mutableListOf() else mutableListOf(k)
+                    )
+                )
+                saveEndpoints(c, out)
+            }
+            return out
+        }
+        runCatching {
+            val arr = org.json.JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val keys = mutableListOf<String>()
+                val ka = o.optJSONArray("keys")
+                if (ka != null) for (j in 0 until ka.length()) {
+                    val d = runCatching { decrypt(ka.getString(j)) }.getOrDefault("")
+                    if (d.isNotBlank()) keys.add(d)
+                }
+                out.add(
+                    Endpoint(
+                        o.optString("id", "ep$i"), o.optString("name", "线路 ${i + 1}"),
+                        o.optString("format", FORMAT_OPENAI), o.optString("base_url", ""), o.optString("model", ""), keys
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    fun saveEndpoints(c: Context, list: List<Endpoint>) {
+        val arr = org.json.JSONArray()
+        for (e in list) {
+            val ka = org.json.JSONArray()
+            for (k in e.keys) if (k.isNotBlank()) ka.put(encrypt(k.trim()))
+            arr.put(
+                org.json.JSONObject()
+                    .put("id", e.id).put("name", e.name).put("format", e.format)
+                    .put("base_url", e.baseUrl.trim()).put("model", e.model.trim()).put("keys", ka)
+            )
+        }
+        sp(c).edit().putString("endpoints_json", arr.toString()).remove("no_vision").apply()
+    }
+
+    /** 按顺序展开成“线路 × 密钥”的候选列表：先用第一个，报错自动换下一个。 */
+    fun candidates(c: Context): List<Candidate> {
+        val out = mutableListOf<Candidate>()
+        for (e in endpoints(c)) {
+            val keys = e.keys.filter { it.isNotBlank() }
+            keys.forEachIndexed { i, k ->
+                out.add(
+                    Candidate(
+                        e.name.ifBlank { "线路" }, i, keys.size, e.format,
+                        e.baseUrl.trim().trimEnd('/'), e.model.trim(), k.trim()
+                    )
+                )
+            }
+        }
+        return out
+    }
     fun systemPrompt(c: Context): String = sp(c).getString("system_prompt", "") ?: ""
     fun sendScreenshot(c: Context): Boolean = sp(c).getBoolean("send_screenshot", false)
     /** 单次提问最多执行多少次操作（点击/长按/滑动/等待），防止 AI 失控一直点。 */
@@ -53,18 +145,14 @@ object AiConfig {
         sp(c).edit().putStringSet("no_vision", set).apply()
     }
 
-    fun save(
-        c: Context, format: String, baseUrl: String, model: String,
-        systemPrompt: String, sendScreenshot: Boolean,
-        maxActions: Int = maxActions(c), maxRounds: Int = maxRounds(c),
-        ctxWindow: Int = ctxWindow(c), compressPct: Int = compressPct(c), notifyDone: Boolean = notifyDone(c),
-        unattended: Boolean = unattended(c)
+    /** 保存与线路无关的通用设置。 */
+    fun saveGeneral(
+        c: Context, systemPrompt: String, sendScreenshot: Boolean,
+        maxActions: Int, maxRounds: Int, ctxWindow: Int, compressPct: Int,
+        notifyDone: Boolean, unattended: Boolean
     ) {
         sp(c).edit()
             .remove("no_vision")   // 重新保存配置时清掉“不支持识图”的记录，下次带图时重新试探
-            .putString("format", format)
-            .putString("base_url", baseUrl.trim())
-            .putString("model", model.trim())
             .putString("system_prompt", systemPrompt)
             .putBoolean("send_screenshot", sendScreenshot)
             .putInt("max_actions", maxActions.coerceIn(0, 100_000))
@@ -116,21 +204,7 @@ object AiConfig {
     fun modeLabel(m: String) = when (m) { MODE_FAST -> "快速"; MODE_ACCURATE -> "高准确度"; else -> "标准" }
     fun nextMode(m: String) = when (m) { MODE_NORMAL -> MODE_FAST; MODE_FAST -> MODE_ACCURATE; else -> MODE_NORMAL }
 
-    fun hasApiKey(c: Context) = !sp(c).getString("api_key_enc", "").isNullOrEmpty()
-
-    fun isReady(c: Context) =
-        baseUrl(c).isNotBlank() && model(c).isNotBlank() && hasApiKey(c)
-
-    fun setApiKey(c: Context, key: String) {
-        val enc = if (key.isBlank()) "" else encrypt(key.trim())
-        sp(c).edit().putString("api_key_enc", enc).apply()
-    }
-
-    fun apiKey(c: Context): String {
-        val s = sp(c).getString("api_key_enc", "") ?: ""
-        if (s.isEmpty()) return ""
-        return runCatching { decrypt(s) }.getOrDefault("")
-    }
+    fun isReady(c: Context) = candidates(c).any { it.base.isNotBlank() && it.model.isNotBlank() }
 
     // ---- Keystore AES-GCM ----
     private fun secretKey(): SecretKey {

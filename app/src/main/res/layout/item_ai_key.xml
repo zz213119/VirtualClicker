@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="8dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <EditText
+        android:id="@+id/keyEdit"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:background="@drawable/bg_soft"
+        android:hint="API 密钥"
+        android:importantForAutofill="no"
+        android:inputType="textPassword|textNoSuggestions"
+        android:padding="14dp"
+        android:singleLine="true"
+        android:textColor="@color/vc_text"
+        android:textColorHint="@color/vc_text2"
+        android:textSize="14sp" />
+
+    <Button
+        android:id="@+id/keyBtn"
+        style="@style/Widget.VC.Button.Tonal"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginStart="8dp"
+        android:minWidth="0dp"
+        android:padding="0dp"
+        android:text="＋"
+        android:textSize="20sp" />
+</LinearLayout>

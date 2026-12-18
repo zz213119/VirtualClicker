@@ -32,6 +32,12 @@
             android:exported="false" />
 
         <activity
+            android:name=".ai.AiConfigActivity"
+            android:theme="@style/Theme.VirtualClicker.Light"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false" />
+
+        <activity
             android:name=".ui.SettingsActivity"
             android:theme="@style/Theme.VirtualClicker.Light"
             android:exported="false" />
