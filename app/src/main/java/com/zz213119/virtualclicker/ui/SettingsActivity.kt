@@ -159,27 +159,29 @@ class SettingsActivity : AppCompatActivity() {
         bindSwitch(R.id.switchNotify, "notify", Prefs.notifyEnabled(this))
         bindConfirmSwitch(
             R.id.switchCpuLock, "cpu_wakelock", Prefs.cpuWakeLock(this),
-            neverKey = "tip_cpu_lock_never",
-            title = "保持 CPU 唤醒",
+            neverKey = "tip_cpu_lock_off_never",
+            title = "关闭 CPU 唤醒",
             body = ConfirmTipDialog.highlight(
                 this,
-                "开启后，任务运行期间会让 CPU 一直保持唤醒（最长 6 小时），手机息屏后任务也能继续。\n\n代价是会增加耗电，手机也可能发热。",
-                "增加耗电"
+                "关闭后，任务运行期间不再让 CPU 保持唤醒，手机息屏一段时间后系统可能让 CPU 休眠，任务会变慢甚至中断。\n\n建议保持开启，除非你很在意耗电。",
+                "任务会变慢甚至中断", "建议保持开启"
             ),
-            confirmText = "开启",
-            readMs = 1000L
+            confirmText = "仍要关闭",
+            readMs = 1000L,
+            triggerOn = false
         )
         bindConfirmSwitch(
             R.id.switchKeepAwake, "keep_display_awake", Prefs.keepDisplayAwake(this),
-            neverKey = "tip_keep_awake_never",
-            title = "保持虚拟屏亮屏（实验）",
+            neverKey = "tip_keep_awake_off_never",
+            title = "关闭保持虚拟屏亮屏",
             body = ConfirmTipDialog.highlight(
                 this,
-                "开启后，手机息屏时会持续让虚拟屏保持亮着，避免里面的应用被系统休眠暂停。\n\n这是实验功能，效果不保证，并且会增加耗电。",
-                "实验功能，效果不保证", "增加耗电"
+                "关闭后，手机息屏时虚拟屏可能跟着休眠，里面的应用（比如游戏）可能被系统暂停，任务会卡住。\n\n建议保持开启。",
+                "可能被系统暂停", "任务会卡住", "建议保持开启"
             ),
-            confirmText = "开启",
-            readMs = 1000L
+            confirmText = "仍要关闭",
+            readMs = 1000L,
+            triggerOn = false
         ) {
             VirtualDisplayManager.setKeepDisplayAwake(it)
         }
@@ -251,13 +253,14 @@ class SettingsActivity : AppCompatActivity() {
         if (native) "游戏版本：异环（本地版，无登录/排队）—— 关闭则切回云异环" else "游戏版本：云异环（默认）—— 开启则切换为异环"
 
     /**
-     * 打开时先弹确认提示（强制阅读 3 秒），确认后才真正打开；取消则保持关闭。
-     * 关闭开关不弹提示；勾选过“下次不再提醒”则直接打开。
+     * 切到 triggerOn 指定的状态时（默认是“打开”；默认开启的选项用“关闭”）先弹确认提示（强制阅读几秒），
+     * 确认后才真正切换；取消则保持原状。另一个方向的切换不弹提示；勾选过“下次不再提醒”则直接切换。
      */
     private fun bindConfirmSwitch(
         id: Int, key: String, initial: Boolean,
         neverKey: String, title: String, body: CharSequence, confirmText: String,
         readMs: Long = 3000L,
+        triggerOn: Boolean = true,
         onChange: ((Boolean) -> Unit)? = null
     ) {
         val sw = findViewById<SwitchCompat>(id)
@@ -266,12 +269,12 @@ class SettingsActivity : AppCompatActivity() {
         setChecked(initial)
         sw.setOnCheckedChangeListener { _, checked ->
             if (guard) return@setOnCheckedChangeListener
-            if (checked && !ConfirmTipDialog.suppressed(this, neverKey)) {
-                setChecked(false)
+            if (checked == triggerOn && !ConfirmTipDialog.suppressed(this, neverKey)) {
+                setChecked(!checked)
                 ConfirmTipDialog.show(this, title, body, confirmText, neverKey, onConfirm = {
-                    setChecked(true)
-                    Prefs.setBool(this, key, true)
-                    onChange?.invoke(true)
+                    setChecked(checked)
+                    Prefs.setBool(this, key, checked)
+                    onChange?.invoke(checked)
                 }, readMs = readMs)
             } else {
                 Prefs.setBool(this, key, checked)
