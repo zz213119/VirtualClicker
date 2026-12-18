@@ -157,8 +157,30 @@ class SettingsActivity : AppCompatActivity() {
         }
         bindSwitch(R.id.switchAutoQuit, "auto_quit_game", Prefs.autoQuitGame(this))
         bindSwitch(R.id.switchNotify, "notify", Prefs.notifyEnabled(this))
-        bindSwitch(R.id.switchCpuLock, "cpu_wakelock", Prefs.cpuWakeLock(this))
-        bindSwitch(R.id.switchKeepAwake, "keep_display_awake", Prefs.keepDisplayAwake(this)) {
+        bindConfirmSwitch(
+            R.id.switchCpuLock, "cpu_wakelock", Prefs.cpuWakeLock(this),
+            neverKey = "tip_cpu_lock_never",
+            title = "保持 CPU 唤醒",
+            body = ConfirmTipDialog.highlight(
+                this,
+                "开启后，任务运行期间会让 CPU 一直保持唤醒（最长 6 小时），手机息屏后任务也能继续。\n\n代价是会增加耗电，手机也可能发热。",
+                "增加耗电"
+            ),
+            confirmText = "开启",
+            readMs = 1000L
+        )
+        bindConfirmSwitch(
+            R.id.switchKeepAwake, "keep_display_awake", Prefs.keepDisplayAwake(this),
+            neverKey = "tip_keep_awake_never",
+            title = "保持虚拟屏亮屏（实验）",
+            body = ConfirmTipDialog.highlight(
+                this,
+                "开启后，手机息屏时会持续让虚拟屏保持亮着，避免里面的应用被系统休眠暂停。\n\n这是实验功能，效果不保证，并且会增加耗电。",
+                "实验功能，效果不保证", "增加耗电"
+            ),
+            confirmText = "开启",
+            readMs = 1000L
+        ) {
             VirtualDisplayManager.setKeepDisplayAwake(it)
         }
         bindSwitch(R.id.switchMuteVirtual, "mute_virtual_apps", Prefs.muteVirtualApps(this)) {
@@ -235,6 +257,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun bindConfirmSwitch(
         id: Int, key: String, initial: Boolean,
         neverKey: String, title: String, body: CharSequence, confirmText: String,
+        readMs: Long = 3000L,
         onChange: ((Boolean) -> Unit)? = null
     ) {
         val sw = findViewById<SwitchCompat>(id)
@@ -249,7 +272,7 @@ class SettingsActivity : AppCompatActivity() {
                     setChecked(true)
                     Prefs.setBool(this, key, true)
                     onChange?.invoke(true)
-                })
+                }, readMs = readMs)
             } else {
                 Prefs.setBool(this, key, checked)
                 onChange?.invoke(checked)

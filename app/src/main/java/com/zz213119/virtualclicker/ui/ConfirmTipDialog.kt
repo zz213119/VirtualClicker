@@ -20,7 +20,7 @@ import com.zz213119.virtualclicker.R
 import com.zz213119.virtualclicker.core.Prefs
 
 /**
- * 应用统一风格的确认提示：大圆角卡片、重点内容标红加粗、强制阅读 3 秒后才能点按钮、可勾选“下次不再提醒”。
+ * 应用统一风格的确认提示：大圆角卡片、重点内容标红加粗、强制阅读几秒（默认 3 秒）后才能点按钮、可勾选“下次不再提醒”。
  */
 object ConfirmTipDialog {
 
@@ -51,7 +51,8 @@ object ConfirmTipDialog {
         confirmText: String,
         neverKey: String,
         onConfirm: () -> Unit,
-        onCancel: () -> Unit = {}
+        onCancel: () -> Unit = {},
+        readMs: Long = 3000L
     ) {
         val view = LayoutInflater.from(activity).inflate(R.layout.dialog_confirm_tip, null)
         view.findViewById<TextView>(R.id.tipTitle).text = title
@@ -78,8 +79,8 @@ object ConfirmTipDialog {
         dlg.show()
         dlg.window?.setLayout((activity.resources.displayMetrics.widthPixels * 0.92f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
 
-        // 强制阅读 3 秒
-        object : CountDownTimer(3000, 250) {
+        // 强制阅读 readMs 毫秒（默认 3 秒）
+        object : CountDownTimer(readMs, 250) {
             override fun onTick(ms: Long) { ok.text = "$confirmText（${(ms + 999) / 1000}）" }
             override fun onFinish() {
                 ok.text = confirmText
