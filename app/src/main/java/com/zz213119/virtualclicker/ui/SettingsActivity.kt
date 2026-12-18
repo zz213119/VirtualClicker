@@ -84,7 +84,17 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         // ---- 开关 ----
-        bindSwitch(R.id.switchOneClick, "one_click_mode", Prefs.oneClickMode(this))
+        bindConfirmSwitch(
+            R.id.switchOneClick, "one_click_mode", Prefs.oneClickMode(this),
+            neverKey = "tip_one_click_never",
+            title = "开启一键开刷前请注意",
+            body = ConfirmTipDialog.highlight(
+                this,
+                "一键开刷还在实验阶段，不能保证 100% 成功率。\n\n目前实测成功率只有 45%，推荐使用半自动。",
+                "不能保证 100% 成功率", "只有 45%", "推荐使用半自动"
+            ),
+            confirmText = "仍要开启"
+        )
         findViewById<SwitchCompat>(R.id.switchNativeGame).text = nativeGameLabel(Prefs.oneClickNative(this))
         findViewById<SwitchCompat>(R.id.switchAi).apply {
             isChecked = Prefs.aiEnabled(this@SettingsActivity)
@@ -127,7 +137,17 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<android.widget.Button>(R.id.aiConfigSettingsButton).setOnClickListener {
             com.zz213119.virtualclicker.ai.AiConfigDialog.show(this)
         }
-        bindSwitch(R.id.switchNativeGame, "one_click_native", Prefs.oneClickNative(this)) {
+        bindConfirmSwitch(
+            R.id.switchNativeGame, "one_click_native", Prefs.oneClickNative(this),
+            neverKey = "tip_native_game_never",
+            title = "切换游戏版本",
+            body = ConfirmTipDialog.highlight(
+                this,
+                "你确定要切换成「异环」吗？\n\n「异环」的成功率会比「云异环」更低。",
+                "「异环」的成功率会比「云异环」更低"
+            ),
+            confirmText = "确定切换"
+        ) {
             findViewById<SwitchCompat>(R.id.switchNativeGame).text = nativeGameLabel(it)
         }
         bindSwitch(R.id.switchUseRoute, "use_inside_route", Prefs.useInsideRoute(this))
@@ -207,6 +227,35 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun nativeGameLabel(native: Boolean) =
         if (native) "游戏版本：异环（本地版，无登录/排队）—— 关闭则切回云异环" else "游戏版本：云异环（默认）—— 开启则切换为异环"
+
+    /**
+     * 打开时先弹确认提示（强制阅读 3 秒），确认后才真正打开；取消则保持关闭。
+     * 关闭开关不弹提示；勾选过“下次不再提醒”则直接打开。
+     */
+    private fun bindConfirmSwitch(
+        id: Int, key: String, initial: Boolean,
+        neverKey: String, title: String, body: CharSequence, confirmText: String,
+        onChange: ((Boolean) -> Unit)? = null
+    ) {
+        val sw = findViewById<SwitchCompat>(id)
+        var guard = false
+        fun setChecked(v: Boolean) { guard = true; sw.isChecked = v; guard = false }
+        setChecked(initial)
+        sw.setOnCheckedChangeListener { _, checked ->
+            if (guard) return@setOnCheckedChangeListener
+            if (checked && !ConfirmTipDialog.suppressed(this, neverKey)) {
+                setChecked(false)
+                ConfirmTipDialog.show(this, title, body, confirmText, neverKey, onConfirm = {
+                    setChecked(true)
+                    Prefs.setBool(this, key, true)
+                    onChange?.invoke(true)
+                })
+            } else {
+                Prefs.setBool(this, key, checked)
+                onChange?.invoke(checked)
+            }
+        }
+    }
 
     private fun bindSwitch(id: Int, key: String, initial: Boolean, onChange: ((Boolean) -> Unit)? = null) {
         findViewById<SwitchCompat>(id).apply {

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_dialog"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <TextView
+        android:id="@+id/tipTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@color/vc_text"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tipBody"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_soft"
+        android:lineSpacingExtra="4dp"
+        android:padding="14dp"
+        android:textColor="@color/vc_text"
+        android:textSize="15sp" />
+
+    <CheckBox
+        android:id="@+id/tipNever"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="下次不再提醒"
+        android:textColor="@color/vc_text2"
+        android:textSize="13sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="end"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/tipCancel"
+            style="@style/Widget.VC.Button.Tonal"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:text="取消" />
+
+        <Button
+            android:id="@+id/tipOk"
+            style="@style/Widget.VC.Button.SendFilled"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="10dp" />
+    </LinearLayout>
+</LinearLayout>

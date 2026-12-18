@@ -54,6 +54,8 @@ object Prefs {
     fun keepLogs7Days(c: Context) = sp(c).getBoolean("keep_logs_7d", false)
     fun showDebugTools(c: Context) = sp(c).getBoolean("show_debug_tools", false)
 
+    fun getBool(c: Context, key: String, def: Boolean = false): Boolean = sp(c).getBoolean(key, def)
+
     fun setBool(c: Context, key: String, value: Boolean) =
         sp(c).edit().putBoolean(key, value).apply()
 }
