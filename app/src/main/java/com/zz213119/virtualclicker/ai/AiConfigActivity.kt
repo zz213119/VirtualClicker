@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -85,7 +86,16 @@ class AiConfigActivity : AppCompatActivity() {
             if (on) refreshDecider()
         }
 
-        findViewById<EditText>(R.id.aiSysPrompt).setText(AiConfig.systemPrompt(this))
+        findViewById<EditText>(R.id.aiSysPrompt).apply {
+            setText(AiConfig.systemPrompt(this@AiConfigActivity))
+            // 输入框嵌在整页滚动里：内容超过可见行数时，手指在框里滑动应该滚动框里的文字，而不是整页
+            setOnTouchListener { v, ev ->
+                if (v.canScrollVertically(1) || v.canScrollVertically(-1)) {
+                    v.parent.requestDisallowInterceptTouchEvent(ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL)
+                }
+                false
+            }
+        }
         findViewById<CheckBox>(R.id.aiShot).isChecked = AiConfig.sendScreenshot(this)
         findViewById<CheckBox>(R.id.aiNotify).isChecked = AiConfig.notifyDone(this)
         findViewById<CheckBox>(R.id.aiUnattended).isChecked = AiConfig.unattended(this)

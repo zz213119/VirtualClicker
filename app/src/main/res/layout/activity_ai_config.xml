@@ -171,8 +171,10 @@
                 android:gravity="top|start"
                 android:hint="系统提示词"
                 android:inputType="textMultiLine"
-                android:maxLines="6"
-                android:minLines="3" />
+                android:maxLines="10"
+                android:minLines="3"
+                android:overScrollMode="ifContentScrolls"
+                android:scrollbars="vertical" />
 
             <CheckBox
                 android:id="@+id/aiShot"
