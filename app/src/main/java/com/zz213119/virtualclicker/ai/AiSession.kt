@@ -168,6 +168,8 @@ class AiSession(context: Context) {
         selfChecked = false
         unattendedNudges = 0
         guardMsg = null
+        routineOk = false
+        fastBroken = false
         recentSigs.clear()
         ocrFresh = false
         lastTask = userText
@@ -313,6 +315,56 @@ class AiSession(context: Context) {
     }
 
     // ---------------- OpenAI 兼容 ----------------
+    // ---------------- 提速：常规步骤交给小模型（决策模型模式）+ Anthropic 提示缓存 ----------------
+    private var routineOk = false      // 上一轮的工具结果都正常，这一轮才可以交给小模型
+    private var fastBroken = false     // 本次提问里小模型出过错，后面都用主模型
+    @Volatile private var anthropicCacheOff = false
+
+    private fun EPHEMERAL() = JSONObject().put("type", "ephemeral")
+
+    /**
+     * 决策模型模式下，常规步骤（第一轮规划、出错、被拦截之后都不算）用“决策模型”那条线路的小模型来做，更快。
+     * 要求格式和主模型相同（历史才能接着用）；高准确度模式不用（带思考块，换模型会被拒）。
+     */
+    private fun pickRoute(format: String, base: String, model: String): AiConfig.Candidate? {
+        if (!dual() || fastBroken || !routineOk || AiConfig.mode(ctx) == AiConfig.MODE_ACCURATE) return null
+        val c = AiConfig.deciderCandidates(ctx).firstOrNull {
+            it.format == format && it.base.startsWith("https://") && it.model.isNotEmpty() && it.key.isNotEmpty()
+        } ?: return null
+        if (c.model == model && c.base.trimEnd('/') == base.trimEnd('/')) return null
+        return c
+    }
+
+    /** 这条工具结果是不是“一切正常”：出错、被拦截、黑屏、到上限之类都要让主模型来处理。 */
+    private fun routineResult(r: String): Boolean {
+        if (r.startsWith("【风险闸门】") || r.startsWith("【循环保护】")) return false
+        return listOf("失败", "错误", "屏幕是黑的", "没有被允许", "已达到", "不支持", "无法").none { r.contains(it) }
+    }
+
+    private fun anthropicToolsFor(cache: Boolean): JSONArray {
+        val t = anthropicTools()
+        if (cache && t.length() > 0) t.getJSONObject(t.length() - 1).put("cache_control", EPHEMERAL())
+        return t
+    }
+
+    /** 给最后一条消息的最后一个块打上缓存标记（只复制这一条，不动 history）。 */
+    private fun cachedMessages(): JSONArray {
+        val n = history.length()
+        if (n == 0) return history
+        val out = JSONArray()
+        for (i in 0 until n - 1) out.put(history.get(i))
+        val last = JSONObject(history.getJSONObject(n - 1).toString())
+        when (val c = last.opt("content")) {
+            is JSONArray -> if (c.length() > 0) c.optJSONObject(c.length() - 1)?.put("cache_control", EPHEMERAL())
+            is String -> if (c.isNotEmpty()) last.put(
+                "content",
+                JSONArray().put(JSONObject().put("type", "text").put("text", c).put("cache_control", EPHEMERAL()))
+            )
+        }
+        out.put(last)
+        return out
+    }
+
     private fun askOpenAi(
         base: String, model: String, key: String, sys: String, userText: String,
         shot: String?, displayId: Int, resume: Boolean = false
@@ -336,27 +388,46 @@ class AiSession(context: Context) {
             round++
             if (stopFlag) return Result("(已停止)", Outcome.STOPPED)
             maybeCompress(AiConfig.FORMAT_OPENAI, base, model, key)
+            val route = pickRoute(AiConfig.FORMAT_OPENAI, base, model)
+            val rModel = route?.model ?: model
+            val rUrl = if (route != null) AiConfig.chatUrl(AiConfig.FORMAT_OPENAI, route.base) else url
+            val rHeaders = mapOf("Authorization" to "Bearer ${route?.key ?: key}")
             val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", sys))
             for (i in 0 until history.length()) msgs.put(history.get(i))
             val body = JSONObject()
-                .put("model", model)
+                .put("model", rModel)
                 .put("messages", msgs)
                 .put("tools", openAiTools())
             val charsNow = history.toString().length
             status("请求中…")
             val effort = when (AiConfig.mode(ctx)) { AiConfig.MODE_ACCURATE -> "high"; AiConfig.MODE_FAST -> "low"; else -> null }
-            val useExtras = effort != null && extrasUnsupportedFor != model
+            val useExtras = effort != null && extrasUnsupportedFor != rModel
             if (useExtras) body.put("reasoning_effort", effort)
+            val savedRetry = retryEnabled
+            if (route != null) retryEnabled = false   // 小模型出错不原地重试，直接回主模型
+            val tReq = System.currentTimeMillis()
             val resp = try {
-                post(url, mapOf("Authorization" to "Bearer $key"), body)
+                try {
+                    post(rUrl, rHeaders, body)
+                } catch (e: IOException) {
+                    if (useExtras && (e.message?.startsWith("HTTP 400") == true || e.message?.startsWith("HTTP 422") == true)) {
+                        extrasUnsupportedFor = rModel
+                        LogWriter.write("AI", "reasoning_effort not supported by $rModel, retry without")
+                        body.remove("reasoning_effort")
+                        post(rUrl, rHeaders, body)
+                    } else throw e
+                }
             } catch (e: IOException) {
-                if (useExtras && (e.message?.startsWith("HTTP 400") == true || e.message?.startsWith("HTTP 422") == true)) {
-                    extrasUnsupportedFor = model
-                    LogWriter.write("AI", "reasoning_effort not supported by $model, retry without")
-                    body.remove("reasoning_effort")
-                    post(url, mapOf("Authorization" to "Bearer $key"), body)
-                } else throw e
+                if (route != null) {
+                    fastBroken = true; routineOk = false; round--
+                    LogWriter.write("AI", "fast model $rModel failed (${e.message?.take(100)}), back to main model")
+                    continue
+                }
+                throw e
+            } finally {
+                retryEnabled = savedRetry
             }
+            LogWriter.write("AI", "round $round model=$rModel fast=${route != null} ${System.currentTimeMillis() - tReq}ms")
             lastPromptTokens = resp.optJSONObject("usage")?.optInt("prompt_tokens", 0) ?: 0
             lastHistoryChars = charsNow
             val msg = resp.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
@@ -364,6 +435,12 @@ class AiSession(context: Context) {
             history.put(msg)
             val calls = msg.optJSONArray("tool_calls")
             if (calls == null || calls.length() == 0) {
+                if (route != null) {   // 小模型想直接结束：丢掉它这一条，交给主模型确认和收尾
+                    history.remove(history.length() - 1)
+                    routineOk = false
+                    LogWriter.write("AI", "fast model wants to finish, hand over to main model")
+                    continue
+                }
                 if (unattendedNudge(msg.optString("content"))) {
                     history.put(JSONObject().put("role", "user").put("content", UNATTENDED_REPLY))
                     continue
@@ -375,6 +452,7 @@ class AiSession(context: Context) {
                 }
                 return Result(msg.optString("content").ifBlank { "(空回复)" }, Outcome.DONE)
             }
+            var allOk = true
             for (i in 0 until calls.length()) {
                 val call = calls.getJSONObject(i)
                 val fn = call.getJSONObject("function")
@@ -382,8 +460,10 @@ class AiSession(context: Context) {
                 val args = runCatching { JSONObject(fn.optString("arguments").ifBlank { "{}" }) }.getOrDefault(JSONObject())
                 status("执行 $name…")
                 val result = runTool(name, args, displayId)
+                if (!routineResult(result)) allOk = false
                 history.put(JSONObject().put("role", "tool").put("tool_call_id", call.optString("id")).put("content", result))
             }
+            routineOk = allOk
             guardMsg?.let { return Result(it, Outcome.LIMIT) }
         }
         return Result("已达到本次提问的轮数上限（$maxR 轮）。可以在“配置”里调大，或改为 0 表示不限制，再发一句话继续。", Outcome.LIMIT)
@@ -412,30 +492,56 @@ class AiSession(context: Context) {
             round++
             if (stopFlag) return Result("(已停止)", Outcome.STOPPED)
             maybeCompress(AiConfig.FORMAT_ANTHROPIC, base, model, key)
+            val route = pickRoute(AiConfig.FORMAT_ANTHROPIC, base, model)
+            val rModel = route?.model ?: model
+            val rUrl = if (route != null) AiConfig.chatUrl(AiConfig.FORMAT_ANTHROPIC, route.base) else url
+            val rHeaders = if (route != null) mapOf("x-api-key" to route.key, "anthropic-version" to "2023-06-01") else headers
+            val cacheOn = !anthropicCacheOff
             val body = JSONObject()
-                .put("model", model)
+                .put("model", rModel)
                 .put("max_tokens", 2048)
-                .put("system", sys)
-                .put("messages", history)
-                .put("tools", anthropicTools())
+                .put("system", if (cacheOn) JSONArray().put(JSONObject().put("type", "text").put("text", sys).put("cache_control", EPHEMERAL())) else sys)
+                .put("messages", if (cacheOn) cachedMessages() else history)
+                .put("tools", anthropicToolsFor(cacheOn))
             val charsNow = history.toString().length
             status("请求中…")
-            val useExtras = AiConfig.mode(ctx) == AiConfig.MODE_ACCURATE && extrasUnsupportedFor != model
+            val useExtras = AiConfig.mode(ctx) == AiConfig.MODE_ACCURATE && extrasUnsupportedFor != rModel
             if (useExtras) {
                 body.put("max_tokens", 8192)
                 body.put("thinking", JSONObject().put("type", "enabled").put("budget_tokens", 4000))
             }
+            val savedRetry = retryEnabled
+            if (route != null) retryEnabled = false   // 小模型出错不原地重试，直接回主模型
+            val tReq = System.currentTimeMillis()
             val resp = try {
-                post(url, headers, body)
+                try {
+                    post(rUrl, rHeaders, body)
+                } catch (e: IOException) {
+                    val bad = e.message?.startsWith("HTTP 400") == true || e.message?.startsWith("HTTP 422") == true
+                    if (useExtras && bad) {
+                        extrasUnsupportedFor = rModel
+                        LogWriter.write("AI", "thinking not supported by $rModel, retry without")
+                        body.remove("thinking")
+                        body.put("max_tokens", 2048)
+                        post(rUrl, rHeaders, body)
+                    } else if (cacheOn && bad && e.message?.contains("cache", true) == true) {
+                        anthropicCacheOff = true
+                        LogWriter.write("AI", "prompt cache not supported, retry without")
+                        body.put("system", sys).put("messages", history).put("tools", anthropicTools())
+                        post(rUrl, rHeaders, body)
+                    } else throw e
+                }
             } catch (e: IOException) {
-                if (useExtras && (e.message?.startsWith("HTTP 400") == true || e.message?.startsWith("HTTP 422") == true)) {
-                    extrasUnsupportedFor = model
-                    LogWriter.write("AI", "thinking not supported by $model, retry without")
-                    body.remove("thinking")
-                    body.put("max_tokens", 2048)
-                    post(url, headers, body)
-                } else throw e
+                if (route != null) {
+                    fastBroken = true; routineOk = false; round--
+                    LogWriter.write("AI", "fast model $rModel failed (${e.message?.take(100)}), back to main model")
+                    continue
+                }
+                throw e
+            } finally {
+                retryEnabled = savedRetry
             }
+            LogWriter.write("AI", "round $round model=$rModel fast=${route != null} ${System.currentTimeMillis() - tReq}ms")
             val u = resp.optJSONObject("usage")
             lastPromptTokens = if (u == null) 0 else
                 u.optInt("input_tokens", 0) + u.optInt("cache_read_input_tokens", 0) + u.optInt("cache_creation_input_tokens", 0)
@@ -443,6 +549,7 @@ class AiSession(context: Context) {
             val blocks = resp.getJSONArray("content")
             history.put(JSONObject().put("role", "assistant").put("content", blocks))
             val results = JSONArray()
+            var allOk = true
             val text = StringBuilder()
             for (i in 0 until blocks.length()) {
                 val b = blocks.getJSONObject(i)
@@ -451,11 +558,18 @@ class AiSession(context: Context) {
                     "tool_use" -> {
                         status("执行 ${b.optString("name")}…")
                         val r = runTool(b.optString("name"), b.optJSONObject("input") ?: JSONObject(), displayId)
+                        if (!routineResult(r)) allOk = false
                         results.put(JSONObject().put("type", "tool_result").put("tool_use_id", b.optString("id")).put("content", r))
                     }
                 }
             }
             if (results.length() == 0) {
+                if (route != null) {   // 小模型想直接结束：丢掉它这一条，交给主模型确认和收尾
+                    history.remove(history.length() - 1)
+                    routineOk = false
+                    LogWriter.write("AI", "fast model wants to finish, hand over to main model")
+                    continue
+                }
                 if (unattendedNudge(text.toString())) {
                     history.put(JSONObject().put("role", "user").put("content", UNATTENDED_REPLY))
                     continue
@@ -468,6 +582,7 @@ class AiSession(context: Context) {
                 return Result(text.toString().ifBlank { "(空回复)" }, Outcome.DONE)
             }
             history.put(JSONObject().put("role", "user").put("content", results))
+            routineOk = allOk
             guardMsg?.let { return Result(it, Outcome.LIMIT) }
         }
         return Result("已达到本次提问的轮数上限（$maxR 轮）。可以在“配置”里调大，或改为 0 表示不限制，再发一句话继续。", Outcome.LIMIT)
