@@ -1,10 +1,15 @@
 package com.zz213119.virtualclicker.ai
 
+import android.app.Dialog
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.MotionEvent
+import android.view.Window
+import android.view.WindowManager
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -16,6 +21,7 @@ import android.widget.RadioButton
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import com.zz213119.virtualclicker.R
 import com.zz213119.virtualclicker.ui.ConfirmTipDialog
@@ -50,8 +56,12 @@ class AiConfigActivity : AppCompatActivity() {
         setContentView(R.layout.activity_ai_config)
         container = findViewById(R.id.aiEndpointContainer)
 
-        findViewById<Button>(R.id.aiCfgBack).setOnClickListener { finish() }
-        findViewById<Button>(R.id.aiCfgCancel).setOnClickListener { finish() }
+        findViewById<Button>(R.id.aiCfgBack).setOnClickListener { requestExit() }
+        findViewById<Button>(R.id.aiCfgCancel).setOnClickListener { requestExit() }
+        // 系统返回键 / 返回手势：有没保存的修改时先问一下
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { requestExit() }
+        })
         findViewById<Button>(R.id.aiCfgSave).setOnClickListener { save() }
         findViewById<Button>(R.id.aiAddEndpoint).setOnClickListener {
             val row = addEndpointView(
@@ -103,6 +113,49 @@ class AiConfigActivity : AppCompatActivity() {
         findViewById<EditText>(R.id.aiMaxRounds).setText(AiConfig.maxRounds(this).toString())
         findViewById<EditText>(R.id.aiCtxWindow).setText(AiConfig.ctxWindow(this).toString())
         findViewById<EditText>(R.id.aiCompressPct).setText(AiConfig.compressPct(this).toString())
+        baseline = snapshot()
+    }
+
+    // ---------------- 返回时检查有没有未保存的修改 ----------------
+    private var baseline = ""
+
+    /** 把页面上所有可改的内容拼成一个字符串，用来和刚打开时比较。 */
+    private fun snapshot(): String {
+        val sb = StringBuilder()
+        rows.forEach { r ->
+            sb.append(r.id).append('|').append(r.name.text).append('|').append(curFormat(r.format)).append('|')
+                .append(r.base.text).append('|').append(r.model.text).append('|')
+            r.keys.forEach { k -> sb.append(k.edit.text).append('~').append(k.original.hashCode()).append(',') }
+            sb.append('\n')
+        }
+        sb.append(deciderChoice).append('|')
+            .append(findViewById<RadioButton>(R.id.aiAgentDual).isChecked).append('|')
+            .append(findViewById<CheckBox>(R.id.aiDualSafety).isChecked).append('|')
+            .append(findViewById<EditText>(R.id.aiSysPrompt).text).append('|')
+            .append(findViewById<CheckBox>(R.id.aiShot).isChecked).append('|')
+            .append(findViewById<CheckBox>(R.id.aiNotify).isChecked).append('|')
+            .append(findViewById<CheckBox>(R.id.aiUnattended).isChecked).append('|')
+        for (id in intArrayOf(R.id.aiMaxActions, R.id.aiMaxRounds, R.id.aiCtxWindow, R.id.aiCompressPct)) {
+            sb.append(findViewById<EditText>(id).text).append('|')
+        }
+        return sb.toString()
+    }
+
+    private fun requestExit() {
+        if (snapshot() == baseline) { finish(); return }
+        val view = LayoutInflater.from(this).inflate(R.layout.dialog_unsaved, null)
+        view.findViewById<TextView>(R.id.unsavedBody).text = ConfirmTipDialog.highlight(
+            this, "你修改了配置，但还没有保存。直接返回的话，这些修改将会丢失。", "还没有保存", "将会丢失"
+        )
+        val dlg = Dialog(this)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.setContentView(view)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        view.findViewById<Button>(R.id.unsavedStay).setOnClickListener { dlg.dismiss() }
+        view.findViewById<Button>(R.id.unsavedDiscard).setOnClickListener { dlg.dismiss(); finish() }
+        view.findViewById<Button>(R.id.unsavedSave).setOnClickListener { dlg.dismiss(); save() }
+        dlg.show()
+        dlg.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
     }
 
     private var deciderChoice = ""

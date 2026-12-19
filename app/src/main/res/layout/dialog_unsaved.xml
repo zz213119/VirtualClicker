@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_dialog"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <TextView
+        android:id="@+id/unsavedTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="配置还没有保存"
+        android:textColor="@color/vc_text"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/unsavedBody"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_soft"
+        android:lineSpacingExtra="4dp"
+        android:padding="14dp"
+        android:textColor="@color/vc_text"
+        android:textSize="15sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/unsavedStay"
+            style="@style/Widget.VC.Button.Tonal"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="继续编辑" />
+
+        <Button
+            android:id="@+id/unsavedDiscard"
+            style="@style/Widget.VC.Button.Tonal"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:text="不保存" />
+
+        <Button
+            android:id="@+id/unsavedSave"
+            style="@style/Widget.VC.Button.SendFilled"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:text="保存" />
+    </LinearLayout>
+</LinearLayout>
