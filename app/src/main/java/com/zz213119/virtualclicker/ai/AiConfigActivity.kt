@@ -11,6 +11,7 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -69,6 +70,20 @@ class AiConfigActivity : AppCompatActivity() {
         }
         refreshTitles()
 
+        // 工作模式：模式 1 = 原来的方式，模式 2 = 决策模型模式
+        deciderChoice = AiConfig.deciderId(this)
+        val dualBtn = findViewById<RadioButton>(R.id.aiAgentDual)
+        val dualBox = findViewById<View>(R.id.aiDualBox)
+        val isDual = AiConfig.agentMode(this) == AiConfig.AGENT_DUAL
+        findViewById<RadioButton>(R.id.aiAgentClassic).isChecked = !isDual
+        dualBtn.isChecked = isDual
+        dualBox.visibility = if (isDual) View.VISIBLE else View.GONE
+        if (isDual) refreshDecider()
+        dualBtn.setOnCheckedChangeListener { _, on ->
+            dualBox.visibility = if (on) View.VISIBLE else View.GONE
+            if (on) refreshDecider()
+        }
+
         findViewById<EditText>(R.id.aiSysPrompt).setText(AiConfig.systemPrompt(this))
         findViewById<CheckBox>(R.id.aiShot).isChecked = AiConfig.sendScreenshot(this)
         findViewById<CheckBox>(R.id.aiNotify).isChecked = AiConfig.notifyDone(this)
@@ -77,6 +92,25 @@ class AiConfigActivity : AppCompatActivity() {
         findViewById<EditText>(R.id.aiMaxRounds).setText(AiConfig.maxRounds(this).toString())
         findViewById<EditText>(R.id.aiCtxWindow).setText(AiConfig.ctxWindow(this).toString())
         findViewById<EditText>(R.id.aiCompressPct).setText(AiConfig.compressPct(this).toString())
+    }
+
+    private var deciderChoice = ""
+
+    /** 决策模型下拉：第 0 项 = 不使用；其后是当前页面上的各条线路（含还没保存的）。 */
+    private fun refreshDecider() {
+        val sp = findViewById<Spinner>(R.id.aiDecider)
+        val ids = listOf("") + rows.map { it.id }
+        val names = listOf("不使用（只用本地规则）") +
+            rows.mapIndexed { i, r -> r.name.text.toString().trim().ifBlank { "线路 ${i + 1}" } }
+        sp.onItemSelectedListener = null
+        sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
+        sp.setSelection(ids.indexOf(deciderChoice).coerceAtLeast(0))
+        sp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                deciderChoice = ids.getOrElse(pos) { "" }
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
     }
 
     private fun refreshTitles() {
@@ -202,6 +236,11 @@ class AiConfigActivity : AppCompatActivity() {
             )
         }
         AiConfig.saveEndpoints(this, list)
+        val dualOn = findViewById<RadioButton>(R.id.aiAgentDual).isChecked
+        AiConfig.saveAgent(
+            this, if (dualOn) AiConfig.AGENT_DUAL else AiConfig.AGENT_CLASSIC,
+            if (list.any { it.id == deciderChoice }) deciderChoice else ""
+        )
         fun num(id: Int, def: Int) = findViewById<EditText>(id).text.toString().toIntOrNull() ?: def
         AiConfig.saveGeneral(
             this,

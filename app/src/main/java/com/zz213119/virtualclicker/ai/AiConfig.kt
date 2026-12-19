@@ -20,6 +20,9 @@ object AiConfig {
     const val MODE_FAST = "fast"
     const val MODE_NORMAL = "normal"
     const val MODE_ACCURATE = "accurate"
+    /** 工作模式：classic = 原来的方式；dual = 决策模型模式（Freefall 风格：风险闸门 + 小模型判断 + 循环保护）。 */
+    const val AGENT_CLASSIC = "classic"
+    const val AGENT_DUAL = "dual"
 
     private const val KEY_ALIAS = "vc_ai_api_key"
 
@@ -120,6 +123,28 @@ object AiConfig {
         }
         return out
     }
+
+    fun agentMode(c: Context): String =
+        if (sp(c).getString("agent_mode", AGENT_CLASSIC) == AGENT_DUAL) AGENT_DUAL else AGENT_CLASSIC
+
+    /** 决策模型使用哪条线路（Endpoint.id）；空 = 不用决策模型，只靠本地规则。 */
+    fun deciderId(c: Context): String = sp(c).getString("decider_id", "") ?: ""
+
+    fun saveAgent(c: Context, mode: String, deciderId: String) {
+        sp(c).edit().putString("agent_mode", mode).putString("decider_id", deciderId).apply()
+    }
+
+    /** 决策模型的候选（该线路的每个密钥，按顺序）。没选或线路已删除则为空。 */
+    fun deciderCandidates(c: Context): List<Candidate> {
+        val id = deciderId(c)
+        if (id.isEmpty()) return emptyList()
+        val e = endpoints(c).firstOrNull { it.id == id } ?: return emptyList()
+        val keys = e.keys.filter { it.isNotBlank() }
+        return keys.mapIndexed { i, k ->
+            Candidate(e.name.ifBlank { "线路" }, i, keys.size, e.format, e.baseUrl.trim().trimEnd('/'), e.model.trim(), k.trim())
+        }
+    }
+
     fun systemPrompt(c: Context): String = sp(c).getString("system_prompt", "") ?: ""
     fun sendScreenshot(c: Context): Boolean = sp(c).getBoolean("send_screenshot", false)
     /** 单次提问最多执行多少次操作（点击/长按/滑动/等待），防止 AI 失控一直点。 */
