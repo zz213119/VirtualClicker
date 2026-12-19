@@ -75,6 +75,7 @@ class AiConfigActivity : AppCompatActivity() {
         val dualBtn = findViewById<RadioButton>(R.id.aiAgentDual)
         val dualBox = findViewById<View>(R.id.aiDualBox)
         val isDual = AiConfig.agentMode(this) == AiConfig.AGENT_DUAL
+        findViewById<CheckBox>(R.id.aiDualSafety).isChecked = AiConfig.safetyGuard(this)
         findViewById<RadioButton>(R.id.aiAgentClassic).isChecked = !isDual
         dualBtn.isChecked = isDual
         dualBox.visibility = if (isDual) View.VISIBLE else View.GONE
@@ -239,7 +240,8 @@ class AiConfigActivity : AppCompatActivity() {
         val dualOn = findViewById<RadioButton>(R.id.aiAgentDual).isChecked
         AiConfig.saveAgent(
             this, if (dualOn) AiConfig.AGENT_DUAL else AiConfig.AGENT_CLASSIC,
-            if (list.any { it.id == deciderChoice }) deciderChoice else ""
+            if (list.any { it.id == deciderChoice }) deciderChoice else "",
+            findViewById<CheckBox>(R.id.aiDualSafety).isChecked
         )
         fun num(id: Int, def: Int) = findViewById<EditText>(id).text.toString().toIntOrNull() ?: def
         AiConfig.saveGeneral(

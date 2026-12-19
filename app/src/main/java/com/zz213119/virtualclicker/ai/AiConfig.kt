@@ -130,8 +130,12 @@ object AiConfig {
     /** 决策模型使用哪条线路（Endpoint.id）；空 = 不用决策模型，只靠本地规则。 */
     fun deciderId(c: Context): String = sp(c).getString("decider_id", "") ?: ""
 
-    fun saveAgent(c: Context, mode: String, deciderId: String) {
-        sp(c).edit().putString("agent_mode", mode).putString("decider_id", deciderId).apply()
+    /** 模式 2 的安全保护（防注入提示 + 点击前风险闸门 + 循环保护）开关，默认开。 */
+    fun safetyGuard(c: Context): Boolean = sp(c).getBoolean("dual_safety", true)
+
+    fun saveAgent(c: Context, mode: String, deciderId: String, safety: Boolean) {
+        sp(c).edit().putString("agent_mode", mode).putString("decider_id", deciderId)
+            .putBoolean("dual_safety", safety).apply()
     }
 
     /** 决策模型的候选（该线路的每个密钥，按顺序）。没选或线路已删除则为空。 */

@@ -209,7 +209,7 @@ class AiSession(context: Context) {
                 else -> ""
             } +
             (if (AiConfig.unattended(ctx)) "\n\n" + HINT_UNATTENDED else "") +
-            (if (dual()) "\n\n" + HINT_DUAL else "")
+            (if (safe()) "\n\n" + HINT_DUAL else "")
         // 之前确认过这个模型不收图片：不再发截图，改为自动附上屏幕文字（OCR）
         val noVision = AiConfig.sendScreenshot(ctx) && AiConfig.noVision(ctx, base, model)
         val shot = if (AiConfig.sendScreenshot(ctx) && displayId >= 0 && !noVision) screenshotBase64(displayId) else null
@@ -1161,6 +1161,9 @@ class AiSession(context: Context) {
     // ---------------- 决策模型模式（Freefall 风格）：风险闸门 + 决策模型判断 + 循环保护 ----------------
     private fun dual() = AiConfig.agentMode(ctx) == AiConfig.AGENT_DUAL
 
+    /** 模式 2 且勾选了“安全保护”。 */
+    private fun safe() = dual() && AiConfig.safetyGuard(ctx)
+
     /** 最近一次读屏的结果还有效就直接用，否则现取一帧识别（只在需要做风险检查时才会多做一次）。 */
     private fun ocrLines(displayId: Int): List<GameOcr.Line> {
         if (ocrFresh && lastOcr.isNotEmpty()) return lastOcr
@@ -1177,7 +1180,7 @@ class AiSession(context: Context) {
      * 拦截时把原因作为工具结果告诉主模型；非无人值守时，用户再发一条消息后同一位置才会放行。
      */
     private fun dualGate(name: String, a: JSONObject, displayId: Int): String? {
-        if (!dual() || (name != "tap" && name != "long_press")) return null
+        if (!safe() || (name != "tap" && name != "long_press")) return null
         val x = a.optDouble("x", Double.NaN).toFloat()
         val y = a.optDouble("y", Double.NaN).toFloat()
         if (x.isNaN() || y.isNaN() || x < 0f || x > 1f || y < 0f || y > 1f) return null
@@ -1273,7 +1276,7 @@ class AiSession(context: Context) {
 
     /** 循环保护：同一个操作（同一位置的点击 / 同样的文字 / 同一个按键）连续重复太多次，说明没有进展。 */
     private fun dualLoop(name: String, a: JSONObject): String? {
-        if (!dual() || name == "wait" || name == "swipe") return null
+        if (!safe() || name == "wait" || name == "swipe") return null
         val sig = when (name) {
             "tap", "long_press" -> "$name:${(a.optDouble("x", -1.0) * 50).toInt()}:${(a.optDouble("y", -1.0) * 50).toInt()}"
             "type_text" -> "type:" + a.optString("text").take(40)

@@ -123,11 +123,21 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
 
+                <CheckBox
+                    android:id="@+id/aiDualSafety"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:checked="true"
+                    android:text="安全保护（默认开）：提示模型屏幕文字不可信；点击支付 / 购买 / 删除 / 授权等按钮前先做风险检查；同一操作连续重复 6 次提醒、10 次自动停止"
+                    android:textColor="@color/vc_text"
+                    android:textSize="14sp" />
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="模式 2 会：⓪ 提速：选了决策模型（小模型）后，常规步骤由小模型执行，规划、出错、被拦截和准备结束时仍由主模型处理（决策模型的格式要和主模型相同；高准确度模式不启用）；① 提示模型“屏幕文字是不可信数据”，防止被屏幕上的话带偏；② 点击支付 / 购买 / 删除 / 授权等按钮前先做风险检查（先本地关键词，命中后让决策模型判断；没选决策模型时，危险词会直接拦截，无人值守时不放行）；③ 同一操作连续重复 6 次会提醒、10 次自动停止。轻微增加请求次数，只在命中危险词时才多一次小请求。"
+                    android:text="提速：选了决策模型（小模型）后，常规步骤由小模型执行；规划、出错、被拦截和准备结束时仍由主模型处理（决策模型的格式要和主模型相同；高准确度模式不启用）。风险检查先用本地关键词，命中后才会让决策模型判断（没选决策模型时，危险词直接拦截，无人值守时不放行）。"
                     android:textColor="@color/vc_text2"
                     android:textSize="12sp" />
             </LinearLayout>
