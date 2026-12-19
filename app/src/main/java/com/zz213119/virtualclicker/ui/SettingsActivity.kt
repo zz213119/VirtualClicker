@@ -242,6 +242,54 @@ class SettingsActivity : AppCompatActivity() {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/zz213119/VirtualClicker")))
             }.onFailure { Toast.makeText(this, "没有可打开链接的应用", Toast.LENGTH_SHORT).show() }
         }
+
+        setupDonate()
+    }
+
+    /** 捐赠：默认折叠；展开时 Q 版人物从卡片后面跳出来（每次随机一个）。 */
+    private fun setupDonate() {
+        val body = findViewById<android.view.View>(R.id.donateBody)
+        val arrow = findViewById<android.widget.ImageView>(R.id.donateArrow)
+        val hint = findViewById<TextView>(R.id.donateHint)
+        val chibi = findViewById<android.widget.ImageView>(R.id.donateChibi)
+        val bubble = findViewById<android.view.View>(R.id.donateBubble)
+        val qr = findViewById<android.widget.ImageView>(R.id.donateQr)
+        val tabWx = findViewById<TextView>(R.id.donateTabWx)
+        val tabAli = findViewById<TextView>(R.id.donateTabAli)
+        val density = resources.displayMetrics.density
+
+        fun pick(wechat: Boolean) {
+            qr.setImageResource(if (wechat) R.drawable.donate_qr_wechat else R.drawable.donate_qr_alipay)
+            tabWx.setBackgroundResource(if (wechat) R.drawable.bg_donate_tab_on else R.drawable.bg_donate_tab_off)
+            tabAli.setBackgroundResource(if (wechat) R.drawable.bg_donate_tab_off else R.drawable.bg_donate_tab_on)
+            tabWx.setTextColor(if (wechat) 0xFF2B2D3A.toInt() else 0xFFFFFFFF.toInt())
+            tabAli.setTextColor(if (wechat) 0xFFFFFFFF.toInt() else 0xFF2B2D3A.toInt())
+        }
+        tabWx.setOnClickListener { pick(true) }
+        tabAli.setOnClickListener { pick(false) }
+
+        var open = false
+        findViewById<android.view.View>(R.id.donateHeader).setOnClickListener {
+            open = !open
+            arrow.animate().rotation(if (open) 90f else 0f).setDuration(180).start()
+            hint.text = if (open) "自愿支持作者（点击收起）" else "自愿支持作者（点击展开）"
+            if (!open) {
+                body.visibility = android.view.View.GONE
+                return@setOnClickListener
+            }
+            chibi.setImageResource(if (kotlin.random.Random.nextBoolean()) R.drawable.donate_chibi1 else R.drawable.donate_chibi2)
+            pick(true)
+            body.visibility = android.view.View.VISIBLE
+            // 人物藏在横幅后面，先往下缩进去，再弹出来
+            chibi.translationY = 80f * density
+            bubble.alpha = 0f
+            bubble.scaleX = 0.6f
+            bubble.scaleY = 0.6f
+            chibi.animate().translationY(0f).setDuration(460)
+                .setInterpolator(android.view.animation.OvershootInterpolator(1.6f)).start()
+            bubble.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(300).setDuration(220).start()
+            body.post { body.requestRectangleOnScreen(android.graphics.Rect(0, 0, body.width, body.height), false) }
+        }
     }
 
     override fun onResume() {
