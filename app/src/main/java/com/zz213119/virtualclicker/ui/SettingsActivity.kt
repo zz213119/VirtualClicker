@@ -252,7 +252,7 @@ class SettingsActivity : AppCompatActivity() {
         val arrow = findViewById<android.widget.ImageView>(R.id.donateArrow)
         val hint = findViewById<TextView>(R.id.donateHint)
         val chibi = findViewById<android.widget.ImageView>(R.id.donateChibi)
-        val bubble = findViewById<android.view.View>(R.id.donateBubble)
+        val bubble = findViewById<TextView>(R.id.donateBubble)
         val qr = findViewById<android.widget.ImageView>(R.id.donateQr)
         val tabWx = findViewById<TextView>(R.id.donateTabWx)
         val tabAli = findViewById<TextView>(R.id.donateTabAli)
@@ -268,6 +268,24 @@ class SettingsActivity : AppCompatActivity() {
         tabWx.setOnClickListener { pick(true) }
         tabAli.setOnClickListener { pick(false) }
 
+        // 蓝色角色可以点一下：变成无语的样子，对话框也换成“哦鲸鲸…”，再点一下变回来
+        var blue = false
+        var tired = false
+        chibi.setOnClickListener {
+            if (!blue) return@setOnClickListener
+            tired = !tired
+            chibi.setImageResource(if (tired) R.drawable.donate_chibi2_tired else R.drawable.donate_chibi2)
+            bubble.text = if (tired) "哦鲸鲸…" else "欸？要投喂吗～"
+            // 无语图是从右边探头的，把被截断的右边缘贴到卡片边上
+            chibi.translationX = if (tired) 34f * density else 0f
+            chibi.animate().cancel()
+            chibi.pivotX = chibi.width / 2f
+            chibi.pivotY = chibi.height.toFloat()
+            chibi.scaleY = 0.9f
+            chibi.animate().scaleY(1f).setDuration(280)
+                .setInterpolator(android.view.animation.OvershootInterpolator(3f)).start()
+        }
+
         var open = false
         findViewById<android.view.View>(R.id.donateHeader).setOnClickListener {
             open = !open
@@ -277,7 +295,12 @@ class SettingsActivity : AppCompatActivity() {
                 body.visibility = android.view.View.GONE
                 return@setOnClickListener
             }
-            chibi.setImageResource(if (kotlin.random.Random.nextBoolean()) R.drawable.donate_chibi1 else R.drawable.donate_chibi2)
+            blue = kotlin.random.Random.nextBoolean()
+            tired = false
+            chibi.setImageResource(if (blue) R.drawable.donate_chibi2 else R.drawable.donate_chibi1)
+            chibi.translationX = 0f
+            chibi.scaleY = 1f
+            bubble.text = "欸？要投喂吗～"
             pick(true)
             body.visibility = android.view.View.VISIBLE
             // 人物藏在横幅后面，先往下缩进去，再弹出来
