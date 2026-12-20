@@ -254,7 +254,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:minHeight="44dp"
-            android:text="虚拟屏启动时静音其中的应用（主屏其它应用声音正常；该应用在虚拟屏运行期间整体静音，关闭虚拟屏后自动恢复）"
+            android:text="虚拟屏启动时静音其中的应用（关闭虚拟屏后自动恢复）"
             android:textColor="@color/vc_text"
             android:textSize="14sp" />
 
@@ -263,7 +263,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:minHeight="44dp"
-            android:text="虚拟屏运行期间临时关闭系统深色模式（防止微信等应用点一下就被系统重启、整屏黑一下；虚拟屏全部关闭后自动恢复成你原来的设置）"
+            android:text="虚拟屏运行期间临时关闭系统深色模式（防微信点一下就黑屏，结束后自动恢复）"
             android:textColor="@color/vc_text"
             android:textSize="14sp" />
 
@@ -273,7 +273,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:minHeight="44dp"
-            android:text="任务开始时自动熄屏挂机（只关屏幕，不让系统休眠）"
+            android:text="任务开始时自动熄屏挂机（只关屏幕，不休眠）"
             android:textColor="@color/vc_text"
             android:textSize="14sp" />
 
@@ -283,7 +283,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:minHeight="44dp"
-            android:text="手动控制里彻底隐藏左上角按钮（默认关闭）：打开后“取点坐标 / 录制路线 / 试跑路线”和“隐藏按钮”都不再显示；取点时用右上角 ✕ 退出"
+            android:text="手动控制里彻底隐藏左上角按钮和标题（含“隐藏按钮”，默认关闭）"
             android:textColor="@color/vc_text"
             android:textSize="14sp" />
         <androidx.appcompat.widget.SwitchCompat
@@ -292,7 +292,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:minHeight="44dp"
-            android:text="显示调试工具（输入测试 / 连点器，显示在“设置”标签页底部，默认关闭）"
+            android:text="显示调试工具（输入测试 / 连点器，默认关闭）"
             android:textColor="@color/vc_text"
             android:textSize="14sp" />
 

@@ -227,7 +227,18 @@ class SettingsActivity : AppCompatActivity() {
 
         // ---- 日志与诊断 ----
         findViewById<Button>(R.id.shareLog).setOnClickListener { shareLatestLog() }
-        findViewById<Button>(R.id.clearLogs).setOnClickListener { clearLogs() }
+        findViewById<Button>(R.id.clearLogs).setOnClickListener {
+            ConfirmTipDialog.show(
+                this, "清理日志与截图",
+                ConfirmTipDialog.highlight(
+                    this,
+                    "会删除所有日志和截图，删除后无法恢复。如果还要把日志发出去排查问题，请先点“分享最新日志”。",
+                    "删除所有日志和截图", "无法恢复"
+                ),
+                "清理", "",
+                onConfirm = { clearLogs() }
+            )
+        }
         findViewById<Button>(R.id.resetBackendBtn).setOnClickListener {
             logStatus.text = "正在重置后台服务…"
             lifecycleScope.launch {

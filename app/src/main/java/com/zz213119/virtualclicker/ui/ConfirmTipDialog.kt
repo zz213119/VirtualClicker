@@ -10,6 +10,7 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.view.LayoutInflater
+import android.view.View
 import android.view.Window
 import android.view.WindowManager
 import android.widget.Button
@@ -60,6 +61,8 @@ object ConfirmTipDialog {
         val never = view.findViewById<CheckBox>(R.id.tipNever)
         val ok = view.findViewById<Button>(R.id.tipOk)
         val cancel = view.findViewById<Button>(R.id.tipCancel)
+        // neverKey 为空 = 不提供“下次不再提醒”（删除类的操作每次都要确认）
+        if (neverKey.isEmpty()) never.visibility = View.GONE
 
         val dlg = Dialog(activity)
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -68,7 +71,7 @@ object ConfirmTipDialog {
         dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
         fun remember() {
-            if (never.isChecked) Prefs.setBool(activity, neverKey, true)
+            if (neverKey.isNotEmpty() && never.isChecked) Prefs.setBool(activity, neverKey, true)
         }
         ok.setOnClickListener { remember(); dlg.dismiss(); onConfirm() }
         cancel.setOnClickListener { dlg.dismiss(); onCancel() }

@@ -262,7 +262,11 @@ class FullscreenPreviewDialog(
         )
         fun applyBar(hidden: Boolean) {
             barButtons.forEach { b -> b.visibility = if (hidden) View.GONE else View.VISIBLE }
-            barToggle.text = if (hidden) "显示按钮 ▼" else "隐藏按钮 ▲"
+            // 隐藏按钮的同时，顶部的“手动控制模式”提示条也一起隐藏
+            coordinateHint.visibility = if (hidden) View.GONE else View.VISIBLE
+            val rec = com.zz213119.virtualclicker.core.RouteRecorder.recording
+            barToggle.text = if (hidden) (if (rec) "显示按钮 ● 录制中" else "显示按钮 ▼") else "隐藏按钮 ▲"
+            barToggle.setTextColor(if (hidden && rec) Color.RED else Color.WHITE)
             barToggle.contentDescription = if (hidden) "显示左上角按钮" else "隐藏左上角按钮"
             barToggle.alpha = if (hidden) 0.6f else 1f
             // 收起时只剩这个小按钮，贴到最上面，尽量少挡画面
@@ -273,15 +277,13 @@ class FullscreenPreviewDialog(
             val hide = recordButton.visibility == View.VISIBLE
             com.zz213119.virtualclicker.core.Prefs.setManualBarHidden(context, hide)
             applyBar(hide)
-            if (hide && com.zz213119.virtualclicker.core.RouteRecorder.recording) {
-                coordinateHint.text = "录制仍在进行中，点“显示按钮”后再停止录制"
-            }
         }
         applyBar(com.zz213119.virtualclicker.core.Prefs.manualBarHidden(context))
         // 设置里打开了“彻底隐藏”：三个按钮和这个小按钮都不显示
         if (com.zz213119.virtualclicker.core.Prefs.manualBarAlwaysHidden(context)) {
             barButtons.forEach { b -> b.visibility = View.GONE }
             barToggle.visibility = View.GONE
+            coordinateHint.visibility = View.GONE
         }
 
         val close = TextView(context).apply {
