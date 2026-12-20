@@ -133,6 +133,16 @@
                     android:textColor="@color/vc_text"
                     android:textSize="14sp" />
 
+                <CheckBox
+                    android:id="@+id/aiDualCheck"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:checked="true"
+                    android:text="执行检查（默认开）：操作后检测画面有没有变化，没变就提醒模型；回复准备结束前判断任务是不是真的做完了，没做完让它继续（最多 3 次，结束时多一次小请求）"
+                    android:textColor="@color/vc_text"
+                    android:textSize="14sp" />
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

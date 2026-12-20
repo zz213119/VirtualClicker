@@ -133,9 +133,12 @@ object AiConfig {
     /** 模式 2 的安全保护（防注入提示 + 点击前风险闸门 + 循环保护）开关，默认开。 */
     fun safetyGuard(c: Context): Boolean = sp(c).getBoolean("dual_safety", true)
 
-    fun saveAgent(c: Context, mode: String, deciderId: String, safety: Boolean) {
+    /** 模式 2 的执行检查（操作后检测画面有没有变化 + 回复结束前判断任务是否做完）开关，默认开。 */
+    fun execCheck(c: Context): Boolean = sp(c).getBoolean("dual_check", true)
+
+    fun saveAgent(c: Context, mode: String, deciderId: String, safety: Boolean, check: Boolean) {
         sp(c).edit().putString("agent_mode", mode).putString("decider_id", deciderId)
-            .putBoolean("dual_safety", safety).apply()
+            .putBoolean("dual_safety", safety).putBoolean("dual_check", check).apply()
     }
 
     /** 决策模型的候选（该线路的每个密钥，按顺序）。没选或线路已删除则为空。 */
