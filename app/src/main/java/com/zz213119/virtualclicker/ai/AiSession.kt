@@ -190,6 +190,12 @@ class AiSession(context: Context) {
         val format = cands[0].format
         val base = cands[0].base
         val model = cands[0].model
+        // 决策模型模式：小模型提速没生效时，弹提示说明原因，并写进日志
+        val routeWhy = routeUnused(cands[0])
+        if (dual()) {
+            LogWriter.write("AI", if (routeWhy != null) "route OFF: $routeWhy" else "route ON decider=${AiConfig.deciderCandidates(ctx).firstOrNull()?.model}")
+        }
+        if (routeWhy != null) toast(routeWhy)
         if (historyFormat != format) {
             if (history.length() > 0) {
                 emit("（接口格式已更换，之前的上下文已重置，只保留显示记录）\n")
@@ -326,6 +332,28 @@ class AiSession(context: Context) {
      * 决策模型模式下，常规步骤（第一轮规划、出错、被拦截之后都不算）用“决策模型”那条线路的小模型来做，更快。
      * 要求格式和主模型相同（历史才能接着用）；高准确度模式不用（带思考块，换模型会被拒）。
      */
+    /** 模式 2 下小模型提速没生效的原因；生效了（或不是模式 2）返回 null。条件和 pickRoute 一致。 */
+    private fun routeUnused(main: AiConfig.Candidate): String? {
+        if (!dual()) return null
+        if (AiConfig.mode(ctx) == AiConfig.MODE_ACCURATE) return "小模型提速没生效：高准确度模式不使用小模型"
+        val id = AiConfig.deciderId(ctx)
+        if (id.isEmpty()) return "小模型提速没生效：还没有选择决策模型（配置 → 工作模式）"
+        val ep = AiConfig.endpoints(ctx).firstOrNull { it.id == id }
+            ?: return "小模型提速没生效：选的决策模型线路已被删除，请重新选择"
+        val c = AiConfig.deciderCandidates(ctx).firstOrNull { it.base.startsWith("https://") && it.model.isNotEmpty() && it.key.isNotEmpty() }
+            ?: return "小模型提速没生效：决策模型线路「${ep.name.ifBlank { "未命名" }}」没填完整（地址 / 模型 / 密钥）"
+        if (c.format != main.format) return "小模型提速没生效：决策模型和主模型的接口格式不同"
+        if (c.model == main.model && c.base.trimEnd('/') == main.base.trimEnd('/'))
+            return "小模型提速没生效：决策模型和主模型是同一个模型（模型名和地址都相同）"
+        return null
+    }
+
+    private fun toast(msg: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun pickRoute(format: String, base: String, model: String): AiConfig.Candidate? {
         if (!dual() || fastBroken || !routineOk || AiConfig.mode(ctx) == AiConfig.MODE_ACCURATE) return null
         val c = AiConfig.deciderCandidates(ctx).firstOrNull {
