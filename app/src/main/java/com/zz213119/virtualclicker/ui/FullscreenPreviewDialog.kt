@@ -278,6 +278,11 @@ class FullscreenPreviewDialog(
             }
         }
         applyBar(com.zz213119.virtualclicker.core.Prefs.manualBarHidden(context))
+        // 设置里打开了“彻底隐藏”：三个按钮和这个小按钮都不显示
+        if (com.zz213119.virtualclicker.core.Prefs.manualBarAlwaysHidden(context)) {
+            barButtons.forEach { b -> b.visibility = View.GONE }
+            barToggle.visibility = View.GONE
+        }
 
         val close = TextView(context).apply {
             text = "✕"

@@ -50,6 +50,9 @@ object Prefs {
     fun aiControl(c: Context) = sp(c).getBoolean("ai_control", false)
 
     /** 手动控制全屏里，左上角的“取点坐标 / 录制路线 / 试跑路线”三个按钮是否被隐藏（记住上次的选择）。 */
+    /** 设置里的总开关：打开后手动控制里左上角三个按钮和“隐藏按钮”小按钮都彻底不显示，默认关闭。 */
+    fun manualBarAlwaysHidden(c: Context) = sp(c).getBoolean("manual_bar_always_hidden", false)
+
     fun manualBarHidden(c: Context) = sp(c).getBoolean("manual_bar_hidden", false)
 
     fun setManualBarHidden(c: Context, hidden: Boolean) {
