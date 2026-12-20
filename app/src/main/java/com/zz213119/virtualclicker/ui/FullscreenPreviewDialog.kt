@@ -240,6 +240,45 @@ class FullscreenPreviewDialog(
             }
         )
 
+        // 隐藏 / 显示左上角那三个按钮（挡住游戏画面时用）；记住上次的选择
+        val barButtons = listOf(modeButton, recordButton, replayButton)
+        val barToggle = TextView(context).apply {
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setBackgroundColor(0x99000000.toInt())
+            setPadding(14.dp, 0, 14.dp, 0)
+        }
+        root.addView(
+            barToggle,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                36.dp,
+                Gravity.TOP or Gravity.START
+            ).apply {
+                topMargin = 168.dp
+                leftMargin = 16.dp
+            }
+        )
+        fun applyBar(hidden: Boolean) {
+            barButtons.forEach { b -> b.visibility = if (hidden) View.GONE else View.VISIBLE }
+            barToggle.text = if (hidden) "显示按钮 ▼" else "隐藏按钮 ▲"
+            barToggle.contentDescription = if (hidden) "显示左上角按钮" else "隐藏左上角按钮"
+            barToggle.alpha = if (hidden) 0.6f else 1f
+            // 收起时只剩这个小按钮，贴到最上面，尽量少挡画面
+            (barToggle.layoutParams as FrameLayout.LayoutParams).topMargin = if (hidden) 12.dp else 168.dp
+            barToggle.requestLayout()
+        }
+        barToggle.setOnClickListener {
+            val hide = recordButton.visibility == View.VISIBLE
+            com.zz213119.virtualclicker.core.Prefs.setManualBarHidden(context, hide)
+            applyBar(hide)
+            if (hide && com.zz213119.virtualclicker.core.RouteRecorder.recording) {
+                coordinateHint.text = "录制仍在进行中，点“显示按钮”后再停止录制"
+            }
+        }
+        applyBar(com.zz213119.virtualclicker.core.Prefs.manualBarHidden(context))
+
         val close = TextView(context).apply {
             text = "✕"
             textSize = 34f
