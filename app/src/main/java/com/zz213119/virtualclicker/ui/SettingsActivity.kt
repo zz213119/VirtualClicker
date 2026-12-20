@@ -192,6 +192,7 @@ class SettingsActivity : AppCompatActivity() {
             VirtualDisplayManager.setForceLightMode(it)
         }
         bindSwitch(R.id.switchAutoScreenOff, "auto_screen_off", Prefs.autoScreenOff(this))
+        bindSwitch(R.id.switchManualBarAlwaysHidden, "manual_bar_always_hidden", Prefs.manualBarAlwaysHidden(this))
         bindSwitch(R.id.switchDebug, "show_debug_tools", Prefs.showDebugTools(this))
         bindSwitch(R.id.switchKeepLogs7d, "keep_logs_7d", Prefs.keepLogs7Days(this)) { on ->
             if (on) {

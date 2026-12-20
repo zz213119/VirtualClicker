@@ -276,6 +276,16 @@
             android:text="任务开始时自动熄屏挂机（只关屏幕，不让系统休眠）"
             android:textColor="@color/vc_text"
             android:textSize="14sp" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switchManualBarAlwaysHidden"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:minHeight="44dp"
+            android:text="手动控制里彻底隐藏左上角按钮（默认关闭）：打开后“取点坐标 / 录制路线 / 试跑路线”和“隐藏按钮”都不再显示；取点时用右上角 ✕ 退出"
+            android:textColor="@color/vc_text"
+            android:textSize="14sp" />
         <androidx.appcompat.widget.SwitchCompat
             android:id="@+id/switchDebug"
             android:layout_width="match_parent"

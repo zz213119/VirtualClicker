@@ -48,6 +48,16 @@ object Prefs {
     fun aiEnabled(c: Context) = sp(c).getBoolean("ai_enabled", false)
     /** 允许 AI 操作虚拟屏（点击/长按/滑动）：单独的开关，默认关闭；关闭时 AI 只能读取画面文字。 */
     fun aiControl(c: Context) = sp(c).getBoolean("ai_control", false)
+
+    /** 手动控制全屏里，左上角的“取点坐标 / 录制路线 / 试跑路线”三个按钮是否被隐藏（记住上次的选择）。 */
+    /** 设置里的总开关：打开后手动控制里左上角三个按钮和“隐藏按钮”小按钮都彻底不显示，默认关闭。 */
+    fun manualBarAlwaysHidden(c: Context) = sp(c).getBoolean("manual_bar_always_hidden", false)
+
+    fun manualBarHidden(c: Context) = sp(c).getBoolean("manual_bar_hidden", false)
+
+    fun setManualBarHidden(c: Context, hidden: Boolean) {
+        sp(c).edit().putBoolean("manual_bar_hidden", hidden).apply()
+    }
     /** 只保留最近 7 天的日志和截图（自动删除更早的）。默认关闭。 */
     /** 一键开刷进店后，如果录制过进店路线就原样回放（默认关，默认走固定路线）。 */
     fun useInsideRoute(c: Context) = sp(c).getBoolean("use_inside_route", false)
