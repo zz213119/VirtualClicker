@@ -66,6 +66,7 @@ class YihuanShopTask(
 
         // ---- 阈值 ----
         private const val ANCHOR_MAX = 15f          // 锚点差异(平均亮度差)，匹配≈0~4，不匹配>30
+        private const val HUD_GOOD = 8f             // 营业面板原位置差异超过它，就在附近搜索偏移
         private const val PURPLE_MIN = 0.25f        // 1-1 被选中时紫色占比约 0.67
         private const val START_MIN_COST = 6        // "开始营业"最多消耗 6
         private const val PLAY_TIMEOUT_MS = 150_000L
@@ -106,7 +107,30 @@ class YihuanShopTask(
 
     private fun isShop(f: Bitmap) = anchorDiff(aShop, f) <= ANCHOR_MAX
     private fun isResult(f: Bitmap) = anchorDiff(aResult, f) <= ANCHOR_MAX
-    private fun isGameplay(f: Bitmap) = anchorDiff(aHud, f) <= ANCHOR_MAX
+
+    // 营业画面右上面板相对模板的偏移（归一化）。游戏把界面整体往里收时（游戏更新 / 屏幕边距）不为 0，
+    // 左侧的锤子、退出按钮和右侧的星星要跟着一起修正。
+    private var hudDx = 0f
+    private var hudDy = 0f
+
+    private fun isGameplay(f: Bitmap): Boolean {
+        var best = anchorDiff(aHud, f)
+        var bx = 0f
+        var by = 0f
+        if (best > HUD_GOOD) {   // 原位置对不上：在附近找一找（横向 ±3.2%，纵向 ±1.2%）
+            for (ix in -8..8) for (iy in -3..3) {
+                val dx = ix * 0.004f
+                val dy = iy * 0.004f
+                val d = FrameOps.diff(FrameOps.boxGrid(f, aHud.l + dx, aHud.t + dy, aHud.r + dx, aHud.b + dy), aHud.ref)
+                if (d < best) { best = d; bx = dx; by = dy }
+            }
+        }
+        if (best > ANCHOR_MAX) return false
+        hudDx = bx
+        hudDy = by
+        log("hud matched diff=$best offset=($bx,$by)")
+        return true
+    }
 
     private fun log(msg: String) = LogWriter.write("YIHUAN", "[loop $loops] $msg")
 
@@ -293,7 +317,7 @@ class YihuanShopTask(
                 var n = 0
                 var next = SystemClock.uptimeMillis()
                 while (isActive) {
-                    val x = HAMMER_X * w
+                    val x = (HAMMER_X - hudDx) * w
                     val y = HAMMER_Y * h
                     if (!shellFallback) {
                         val t0 = SystemClock.uptimeMillis()
@@ -305,7 +329,7 @@ class YihuanShopTask(
                             shellFallback = true
                         }
                     } else {
-                        tap(HAMMER_X, HAMMER_Y)
+                        tap(HAMMER_X - hudDx, HAMMER_Y)
                     }
                     n++
                     if (n == 1 || n % 20 == 0) log("hammer taps=$n shellFallback=$shellFallback")
@@ -322,7 +346,7 @@ class YihuanShopTask(
                     delay(POLL_MS)
                     val fr = grab() ?: continue
                     if (isResult(fr)) { resultFrame = fr; log("result screen appeared by itself"); break }
-                    if (FrameOps.isGoldAt(fr, STAR1_X, STAR1_Y)) { reached = true; shot(fr, "03-reached"); break }
+                    if (FrameOps.isGoldAt(fr, STAR1_X + hudDx, STAR1_Y + hudDy)) { reached = true; shot(fr, "03-reached"); break }
                 }
             } finally {
                 tapJob.cancel()
@@ -333,7 +357,7 @@ class YihuanShopTask(
             // 6. 左上退出 → 挑战成功
             if (resultFrame == null) {
                 for (i in 1..2) {
-                    log("tap exit try=$i ok=${tap(EXIT_X, EXIT_Y)}")
+                    log("tap exit try=$i ok=${tap(EXIT_X - hudDx, EXIT_Y + hudDy)}")
                     resultFrame = waitFor(6000) { isResult(it) }
                     if (resultFrame != null) break
                 }
